@@ -9,7 +9,9 @@ vignette: >
 
 ```{r, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>",
-                      fig.width = 7, fig.height = 4, dpi = 120)
+                      fig.width = 7, fig.height = 4, dpi = 120,
+                      out.width = "100%", fig.align = "center",
+                      dev = if (requireNamespace("ragg", quietly = TRUE)) "ragg_png" else "png")
 ```
 
 ```{r setup}
@@ -21,7 +23,7 @@ library(tidysd)
 `step()`, `pulse()` and `ramp()` follow Vensim's argument order. They read the
 current time themselves, so you never write `t` unless you want to.
 
-```{r shaping}
+```{r shaping, fig.height = 3, fig.alt = "Three panels over time 0 to 12: a step from 0 to 3 at time 5, a unit pulse from time 4 to 6, and a ramp rising with slope 2 from time 3 to 6 and then flat."}
 shapes <- sd_structure(aux("s"), aux("p"), aux("r"))
 out <- simulate(
   shapes,
@@ -46,15 +48,19 @@ A first-order material delay is just a stock whose outflow is the stock over a
 delay time. You can write that yourself:
 
 ```{r hand-delay}
-hand <- simulate(
-  sd_structure(
-    stock("Material", units = "units", non_negative = TRUE),
-    flow("inflow",  from = .source,    to = "Material", units = "units/week"),
-    flow("outflow", from = "Material", to = .sink,      units = "units/week")),
-  sd_equations(inflow ~ 100 + step(100, 4), outflow ~ Material / delay_time),
-  sd_parameters(constant(delay_time = 4), initial(Material = 400)),
-  spec = sim_spec(0, 25, 0.125, time_unit = "week")
-)
+delay_struct <- sd_structure(
+  stock("Material", units = "units", non_negative = TRUE),
+  flow("inflow",  from = .source,    to = "Material", units = "units/week"),
+  flow("outflow", from = "Material", to = .sink,      units = "units/week"))
+delay_eqns <- sd_equations(inflow ~ 100 + step(100, 4), outflow ~ Material / delay_time)
+delay_pars <- sd_parameters(constant(delay_time = 4), initial(Material = 400))
+
+hand <- simulate(delay_struct, delay_eqns, delay_pars,
+                 spec = sim_spec(0, 25, 0.125, time_unit = "week"))
+```
+
+```{r hand-delay-sfd, out.width = "75%", fig.width = 6.2, fig.height = 3.5, fig.alt = "Stock-and-flow diagram: a cloud feeds the Material stock through the inflow, and the outflow drains it to a cloud; the outflow depends on Material and the delay time."}
+autoplot(sd_diagram(delay_struct, delay_eqns, delay_pars), background = "white")
 ```
 
 Or let `delayN()` build the same structure for you, without adding buffer
@@ -81,13 +87,32 @@ the delay's **output** at `t = start` -- the same third argument Vensim's
 `DELAY N` takes -- and defaults to `x` there. `order` is read once, at
 initialisation.
 
+The order is what shapes the response. On the same step, a first-order delay
+starts answering at once; a higher order holds back, then catches up harder:
+
+```{r delay-order, fig.height = 3.5, fig.alt = "Response of first-, third- and twelfth-order delays to a step from 100 to 200 at week 4: the first order rises immediately and exponentially, the higher orders start later and rise more steeply, all approaching 200."}
+orders <- simulate(
+  sd_structure(aux("input"), aux("order_1"), aux("order_3"), aux("order_12")),
+  sd_equations(
+    input    ~ 100 + step(100, 4),
+    order_1  ~ delayN(input, 4, order = 1,  initial = 100),
+    order_3  ~ delayN(input, 4, order = 3,  initial = 100),
+    order_12 ~ delayN(input, 4, order = 12, initial = 100)),
+  sd_parameters(),
+  spec = sim_spec(0, 16, 0.0625, time_unit = "week")
+)
+autoplot(orders, vars = c("input", "order_1", "order_3", "order_12"),
+         facet = "none") +
+  ggplot2::aes(colour = variable)
+```
+
 ## Exponential versus pipeline
 
 `delay_fixed()` is a conveyor, not a cascade: whatever goes in comes out
 unchanged, exactly `delay` later. Side by side on the same step input, that is
 the clearest statement of the difference.
 
-```{r pipeline}
+```{r pipeline, fig.height = 3.5, fig.alt = "On a step from 100 to 200 at week 4, the third-order exponential delay output rises gradually in an S-shape while the pipeline delay output jumps to 200 exactly at week 8."}
 cmp <- simulate(
   sd_structure(aux("x"), aux("exponential"), aux("pipeline")),
   sd_equations(
@@ -109,7 +134,7 @@ the delay may itself be a variable.
 Vensim's five spellings -- `SMOOTH`, `SMOOTHI`, `SMOOTH3`, `SMOOTH3I`,
 `SMOOTH N` -- collapse into one built-in with two optional arguments.
 
-```{r smooth}
+```{r smooth, fig.height = 3.5, fig.alt = "The input steps from -1 to 4 at month 5; the first-order smooth rises immediately and the third-order smooth lags early and catches up later."}
 out <- sd_example_run("smooth")
 autoplot(out, vars = c("input", "smooth_1", "smooth_3"), facet = "none") +
   ggplot2::aes(colour = variable)
@@ -135,7 +160,7 @@ Smooth the input, read the growth rate implied by the gap between the input and
 its own smooth, and project it forward. It is deliberately naive, and overshoots
 turning points -- which is the point.
 
-```{r forecast}
+```{r forecast, fig.height = 3.5, fig.alt = "A delayed copy of the input and its forecast: the forecast runs ahead of the delayed series and overshoots at turning points."}
 out <- sd_example_run("forecast")
 autoplot(out, vars = c("R_delayed", "R_forecast"), facet = "none") +
   ggplot2::aes(colour = variable)
@@ -150,4 +175,12 @@ the output.
 ```{r auxonly}
 sd_variables(sd_example("smooth")$structure)
 unique(sd_example_run("smooth")$variable)
+```
+
+Its diagram has no stock boxes either -- only the input, the adjustment time
+and the smooths that read them:
+
+```{r auxonly-sfd, out.width = "75%", fig.width = 6.6, fig.height = 6, fig.alt = "Diagram of the aux-only smooth model: input, adjustment_time and an initial value feed the five smooth variables; there are no stocks or flows."}
+sm <- sd_example("smooth")
+autoplot(sd_diagram(sm$structure, sm$equations, sm$parameters), background = "white")
 ```

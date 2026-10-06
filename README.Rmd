@@ -10,7 +10,9 @@ knitr::opts_chunk$set(
   out.width = "100%",
   dpi = 150,
   fig.width = 8,
-  fig.height = 4.5
+  fig.height = 4.5,
+  message = FALSE,
+  dev = "ragg_png"
 )
 ```
 
@@ -85,9 +87,15 @@ out <- simulate(sir_struct, sir_eqns, sir_pars, spec = spec)
 out
 ```
 
+The diagram is read out of the model, not drawn by hand:
+
+```{r sir-diagram, fig.width = 9.1, fig.height = 4.4, fig.alt = "Stock-and-flow diagram of the SIR model: S flows to I through the infection rate IR and I flows to R through the recovery rate RR; beta and lambda set IR, the recovery time sets RR, and the constants are dashed boxes."}
+autoplot(sd_diagram(sir_struct, sir_eqns, sir_pars), background = "white")
+```
+
 Output is one long tibble, so plotting comes free:
 
-```{r sir-plot}
+```{r sir-plot, fig.alt = "Simulated SIR run over 100 days: S falls in an S-curve, I rises to a single peak and falls, R rises; the two flows each have one peak."}
 autoplot(out)
 ```
 
@@ -131,11 +139,20 @@ Delays and smoothing — `delayN()`, `smoothN()`, the pipeline delay
 
 ## Scenarios, data and calibration
 
-```{r scenarios, eval = FALSE}
-# many runs, one call
-simulate(struct, eqns, pars, spec = spec,
-         scenarios = scenarios(base = list(),
-                               aggressive = list(fraction_reinvested = 0.14)))
+Many runs, one call, tagged in a `scenario` column:
+
+```{r scenarios-plot, fig.height = 3.2, fig.alt = "Infected people over 100 days in two scenarios: halving the contact rate gives a later and much lower epidemic peak than the base case."}
+runs <- simulate(sir_struct, sir_eqns, sir_pars, spec = spec,
+                 scenarios = scenarios(base = list(),
+                                       distancing = list(contact_rate = 3)))
+autoplot(runs, vars = "I", facet = "none")
+```
+
+And the rest of the toolkit, in brief:
+
+```{r toolkit, eval = FALSE}
+# Monte Carlo or grid sweeps over constants
+sd_sweep(struct, eqns, pars, spec = spec, contact_rate = c(3, 8), n = 40)
 
 # an exogenous driver read from a data frame
 sd_parameters(input_series("emissions", data = global_emissions, interp = "linear"))
@@ -168,7 +185,9 @@ atmospheric carbon bathtub driven from a data series, the Roessler attractor, a
 pendulum, sales-agent motivation and the capability trap.
 
 Every one of them is verified in the test suite against an independently
-hand-coded integration of the original model.
+hand-coded integration of the original model. The
+[model gallery](https://rayhanalirachman.github.io/tidySD/articles/catalogue.html)
+shows each one's stock-and-flow diagram next to its run.
 
 ## Prior art
 

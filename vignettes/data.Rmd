@@ -1,15 +1,17 @@
 ---
-title: "Real data: drivers, overlays and calibration"
+title: "Real data, scenarios and sweeps"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Real data: drivers, overlays and calibration}
+  %\VignetteIndexEntry{Real data, scenarios and sweeps}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
 ```{r, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>",
-                      fig.width = 7, fig.height = 4, dpi = 120)
+                      fig.width = 7, fig.height = 4, dpi = 120,
+                      out.width = "100%", fig.align = "center",
+                      dev = if (requireNamespace("ragg", quietly = TRUE)) "ragg_png" else "png")
 ```
 
 ```{r setup}
@@ -50,6 +52,15 @@ carbon_pars <- sd_parameters(
 
 out <- simulate(carbon_struct, carbon_eqns, carbon_pars,
                 spec = sim_spec(1751, 2011, dt = 1, time_unit = "year"))
+```
+
+In the diagram the input is a node like any other, feeding the flow it drives:
+
+```{r bathtub-sfd, out.width = "75%", fig.width = 6.8, fig.height = 3.5, fig.alt = "Stock-and-flow diagram: the emissions input sets emission_flow into ExcessAtmosphericCarbon; natural_removal drains it at a rate set by the stock and the removal constant."}
+autoplot(sd_diagram(carbon_struct, carbon_eqns, carbon_pars), background = "white")
+```
+
+```{r bathtub-plot, fig.height = 3, fig.alt = "From 1751 to 2011: emissions follow the data series and accelerate in the twentieth century; the carbon stock and its natural removal rise with them."}
 autoplot(out, vars = c("ExcessAtmosphericCarbon", "emission_flow", "natural_removal"))
 ```
 
@@ -61,7 +72,7 @@ A `Date` time column is resolved against `sim_spec(start = )`.
 Because the series is a parameter, a counterfactual is a parameter edit -- the
 model text never moves:
 
-```{r counterfactual}
+```{r counterfactual, fig.height = 3, fig.alt = "Excess atmospheric carbon from 1900 to 2011 for the actual emissions and for emissions frozen at their 1990 level: the two curves match until 1990, after which the frozen run rises more slowly."}
 flat <- transform(global_emissions_synthetic,
                   emissions = pmin(emissions,
                                    emissions[time == 1990]))
@@ -69,9 +80,13 @@ carbon_flat <- update(carbon_pars,
                       input_series("emissions", data = flat, interp = "linear"))
 out2 <- simulate(carbon_struct, carbon_eqns, carbon_flat,
                  spec = sim_spec(1751, 2011, dt = 1, time_unit = "year"))
-c(actual = max(subset(as.data.frame(out), variable == "ExcessAtmosphericCarbon")$value),
-  frozen_at_1990 = max(subset(as.data.frame(out2),
-                              variable == "ExcessAtmosphericCarbon")$value))
+runs <- rbind(transform(as.data.frame(out),  run = "actual"),
+              transform(as.data.frame(out2), run = "frozen at 1990"))
+runs <- runs[runs$variable == "ExcessAtmosphericCarbon" & runs$time >= 1900, ]
+ggplot2::ggplot(runs, ggplot2::aes(time, value, colour = run)) +
+  ggplot2::geom_line() +
+  ggplot2::labs(x = "year", y = "excess atmospheric carbon (MtC)", colour = NULL) +
+  ggplot2::theme_minimal()
 ```
 
 ## 2. An observed series, for comparison
@@ -80,7 +95,7 @@ c(actual = max(subset(as.data.frame(out), variable == "ExcessAtmosphericCarbon")
 tagged `source = "observed"` beside `"model"`, so `autoplot()` overlays them.
 Use `map =` when the column names differ from the model's.
 
-```{r observed}
+```{r observed, fig.height = 3, fig.alt = "Model curve for infected boys at the starting guesses together with the observed daily counts as points; the curve does not match the data."}
 ex <- sd_example("boarding_school_flu")
 head(ex$observed, 4)
 
@@ -118,7 +133,7 @@ unname(fit$fit$estimate[["beta"]] * 762 * fit$fit$estimate[["infectious_period"]
 
 And the fitted parameters go back through the same verb:
 
-```{r fitted}
+```{r fitted, fig.height = 3, fig.alt = "Model curve for infected boys after calibration together with the observed daily counts as points; the curve now passes through the data, peaking near day 6."}
 fitted <- simulate(ex$structure, ex$equations, fit$parameters, spec = ex$spec,
                    observed = ex$observed, map = c(I = "sInfected"))
 autoplot(fitted, vars = "I")
@@ -131,9 +146,48 @@ the output.
 ## Scenarios
 
 Not data, but the same spirit: many runs, one call. Overrides name constants,
-and every run is tagged in a `scenario` column.
+and every run is tagged in a `scenario` column, which `autoplot()` colours by.
 
-```{r scenarios, fig.height = 4.5}
+```{r scenarios, fig.height = 3.2, fig.alt = "Capital and Resource under five overshoot scenarios: in each, capital grows, peaks and collapses as the resource is used up; more reinvestment peaks sooner."}
+ov <- sd_example("overshoot")
+ov$scenarios
 out <- sd_example_run("overshoot")
 autoplot(out, vars = c("Capital", "Resource"))
+```
+
+`facet = "scenario"` gives each run its own panel instead.
+
+## Sweeps
+
+`sd_sweep()` is scenarios generated for you: Monte Carlo draws or a grid over
+named constants. Each run carries the value it used, so it can colour the plot.
+
+```{r sweep, fig.height = 3.2, fig.alt = "Forty SIR epidemic curves of infected people, coloured by contact rate from 3 to 8: higher contact rates give earlier, taller peaks."}
+sir <- sd_example("sir")
+set.seed(1)
+mc <- sd_sweep(sir$structure, sir$equations, sir$parameters, spec = sir$spec,
+               contact_rate = c(3, 8), n = 40)
+ggplot2::ggplot(subset(mc, variable == "I"),
+                ggplot2::aes(time, value, group = .run, colour = contact_rate)) +
+  ggplot2::geom_line(alpha = 0.7) +
+  ggplot2::scale_colour_viridis_c() +
+  ggplot2::labs(x = "day", y = "infected", colour = "contact rate") +
+  ggplot2::theme_minimal()
+```
+
+A grid sweep over two constants reads naturally as a heat map of one summary,
+here the epidemic peak:
+
+```{r grid, fig.height = 3.2, fig.alt = "Heat map of peak infected people over contact rate (2 to 8) and recovery time (2 to 8 days): the peak is near zero in the low corner and largest where both are high."}
+grid <- sd_sweep(sir$structure, sir$equations, sir$parameters, spec = sir$spec,
+                 contact_rate = c(2, 8), recovery_time = c(2, 8),
+                 n = 7, method = "grid")
+peaks <- aggregate(value ~ contact_rate + recovery_time,
+                   subset(grid, variable == "I"), max)
+ggplot2::ggplot(peaks, ggplot2::aes(contact_rate, recovery_time, fill = value)) +
+  ggplot2::geom_tile() +
+  ggplot2::scale_fill_viridis_c() +
+  ggplot2::labs(x = "contact rate", y = "recovery time (days)", fill = "peak I") +
+  ggplot2::coord_cartesian(expand = FALSE) +
+  ggplot2::theme_minimal()
 ```

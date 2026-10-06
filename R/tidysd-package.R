@@ -18,5 +18,5 @@
 "_PACKAGE"
 
 #' @importFrom rlang .data
-#' @importFrom stats update
+#' @importFrom stats update predict
 NULL

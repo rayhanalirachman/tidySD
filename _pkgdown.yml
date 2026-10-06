@@ -16,8 +16,12 @@ home:
 
 navbar:
   structure:
-    left:  [intro, reference, articles, news]
+    left:  [intro, gallery, reference, articles, news]
     right: [search, github]
+  components:
+    gallery:
+      text: Model gallery
+      href: articles/catalogue.html
 
 reference:
 - title: The three layers
@@ -61,6 +65,7 @@ reference:
   - simulate
   - sim_spec
   - scenarios
+  - shock
   - sd_sweep
   - sd_validate
   - calibrate
@@ -77,6 +82,10 @@ reference:
 - title: Looking at a model
   contents:
   - autoplot.sd_result
+  - sd_steady_state
+  - autoplot.sd_steady_state
+  - sd_phase
+  - autoplot.sd_phase
   - sd_diagram
   - autoplot.sd_diagram
   - save_diagram
@@ -99,7 +108,24 @@ articles:
   navbar: ~
   contents:
   - tidysd
+
+- title: Building models
+  desc: Delays and smoothing; arrayed, stratified and composed models.
+  navbar: Building models
+  contents:
   - builtins
   - subscripts
+
+- title: Running and fitting
+  desc: Data drivers, observed series, calibration, scenarios and sweeps.
+  navbar: Running and fitting
+  contents:
   - data
+
+- title: Model gallery
+  desc: >
+    Every catalogue model with its stock-and-flow diagram and its simulated
+    behaviour.
+  navbar: Gallery
+  contents:
   - catalogue

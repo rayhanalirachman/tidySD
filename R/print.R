@@ -68,10 +68,11 @@ print.sd_scenarios <- function(x, ...) {
   cat("<sd_scenarios>", length(x), "runs\n")
   for (nm in names(x)) {
     o <- x[[nm]]
-    cat(sprintf("  %-14s %s\n", nm,
+    cat(sprintf("  %-14s %s%s\n", nm,
                 if (!length(o)) "(base)" else
                   paste(sprintf("%s = %s", names(o), vapply(o, function(v)
-                    paste(signif(v, 6), collapse = ","), character(1))), collapse = ", ")))
+                    paste(signif(v, 6), collapse = ","), character(1))), collapse = ", "),
+                if (inherits(o, "sd_shock")) sprintf(" from t = %s", format(attr(o, "at"))) else ""))
   }
   invisible(x)
 }

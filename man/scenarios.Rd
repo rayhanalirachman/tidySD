@@ -7,7 +7,8 @@
 scenarios(...)
 }
 \arguments{
-\item{...}{Named lists of constant overrides; an empty list is the base run.}
+\item{...}{Named lists of constant overrides; an empty list is the base run.
+An entry may instead be a [shock()], which changes constants mid-run.}
 }
 \value{
 An object of class `sd_scenarios`.
@@ -17,4 +18,5 @@ Named constant overrides for a multi-scenario run
 }
 \examples{
 scenarios(base = list(), aggressive = list(fraction_reinvested = 0.14))
+scenarios(base = list(), late = shock(fraction_reinvested = 0.14, at = 50))
 }

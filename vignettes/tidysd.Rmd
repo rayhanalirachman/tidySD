@@ -9,7 +9,9 @@ vignette: >
 
 ```{r, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>",
-                      fig.width = 7, fig.height = 4, dpi = 120)
+                      fig.width = 7, fig.height = 4, dpi = 120,
+                      out.width = "100%", fig.align = "center",
+                      dev = if (requireNamespace("ragg", quietly = TRUE)) "ragg_png" else "png")
 ```
 
 ```{r setup}
@@ -59,11 +61,18 @@ out <- simulate(teacup_struct, teacup_eqns, teacup_pars,
 out
 ```
 
+The model draws itself, too: `sd_diagram()` reads the stock, the flow and the
+names on each right-hand side straight out of the layers.
+
+```{r teacup-sfd, out.width = "75%", fig.width = 6.2, fig.height = 3.7, fig.alt = "Stock-and-flow diagram of the teacup model: one stock, TeacupTemperature, drained by the flow heat_loss_to_room, which depends on the stock, the room temperature and the characteristic time."}
+autoplot(sd_diagram(teacup_struct, teacup_eqns, teacup_pars), background = "white")
+```
+
 Every run returns one long tibble: `time`, `variable`, `value`, `unit`, `type`,
 plus a column per subscript dimension and, when you ask for them, `scenario`
 and `source`. That is the whole output contract, so `ggplot2` comes free.
 
-```{r teacup-plot}
+```{r teacup-plot, fig.alt = "Teacup temperature falls from 180 toward 70 degrees F along an exponential decay over 30 minutes; the heat loss decays with it."}
 autoplot(out)
 ```
 
@@ -91,7 +100,7 @@ an `ifelse` threshold is structure, not a parameter.
 Equations resolve into a dependency graph when the model is bound, so you can
 write them in whatever order reads best.
 
-```{r order}
+```{r order, fig.alt = "S-shaped growth: the stock rises along an S-curve to 10,000 and the net flow is bell-shaped."}
 struct <- sd_structure(
   meta(name = "S-shaped growth"),
   stock("Stock", units = "widgets", non_negative = TRUE),
@@ -117,6 +126,13 @@ out <- simulate(struct, eqns, pars,
                 spec = sim_spec(0, 100, 0.25, time_unit = "time",
                                 check_units = FALSE))
 autoplot(out, vars = c("Stock", "net_flow"))
+```
+
+The same dependency graph is what `sd_diagram()` draws: each arrow is one name
+on an equation's right-hand side, whatever order the equations were written in.
+
+```{r order-sfd, out.width = "75%", fig.width = 6.2, fig.height = 4.5, fig.alt = "Stock-and-flow diagram of S-shaped growth: the Stock feeds availability, availability feeds effect, effect feeds growth_rate, and growth_rate and the Stock set net_flow into the Stock."}
+autoplot(sd_diagram(struct, eqns, pars), background = "white")
 ```
 
 A genuinely simultaneous loop is reported as one, with the cycle that caused it,
@@ -149,6 +165,43 @@ sir$parameters$constants$recovery_time
 faster$constants$recovery_time
 ```
 
+When a variant only changes constants, `scenarios()` runs both in one call and
+tags each run, so the comparison is one plot:
+
+```{r scenarios, fig.height = 3.2, fig.alt = "Infected people over 100 days in two scenarios: the base case peaks at about 540 people near day 9; with faster recovery the peak is about 220 people, a little later."}
+out <- simulate(sir$structure, sir$equations, sir$parameters, spec = sir$spec,
+                scenarios = scenarios(base = list(),
+                                      faster_recovery = list(recovery_time = 2)))
+autoplot(out, vars = "I", facet = "none")
+```
+
+## Diagrams come from the model
+
+The stock-and-flow and causal-loop diagrams are functions of the model, not
+drawings you maintain alongside it. `sd_diagram()` returns the nodes and edges;
+`autoplot()` lays them out.
+
+```{r diagram}
+d <- sd_diagram(sir$structure, sir$equations, sir$parameters, type = "sfd")
+d$edges
+```
+
+```{r diagram-sfd, fig.width = 9.1, fig.height = 4.4, fig.alt = "Stock-and-flow diagram of SIR: S flows to I through IR and I flows to R through RR; beta and lambda set the infection rate, the recovery time sets the recovery rate, and constants are dashed boxes."}
+autoplot(d, background = "white")
+```
+
+The causal-loop view of the same model finds and labels the feedback loops:
+`R` for reinforcing, `B` for balancing. Infection is reinforcing (more infected,
+more infection); depletion of susceptibles and recovery are balancing.
+
+```{r diagram-cld, out.width = "80%", fig.width = 7, fig.height = 5.2, fig.alt = "Causal loop diagram of SIR with signed links and three shaded loops: a reinforcing loop through I, lambda and IR, and balancing loops through S and IR and through I and RR."}
+autoplot(sd_diagram(sir$structure, sir$equations, sir$parameters, type = "cld"),
+         background = "white")
+```
+
+`theme = "soft"` and `theme = "oi"` (colour-blind safe) restyle it, and
+`save_diagram()` writes a PNG at the diagram's natural size.
+
 ## Checking a model without running it
 
 `sd_validate()` does exactly the binding and validation that `simulate()` does,
@@ -177,6 +230,9 @@ tryCatch(tidysd:::check_flow_units(bad, "year"), warning = conditionMessage)
 ## Where to go next
 
 * `vignette("builtins")` -- delays, smoothing, and shaping functions.
-* `vignette("subscripts")` -- arrayed models over named dimensions.
-* `vignette("data")` -- exogenous drivers, observed series and `calibrate()`.
-* `vignette("catalogue")` -- all twenty-two worked models.
+* `vignette("subscripts")` -- arrayed models over named dimensions,
+  `sd_stratify()` and `sd_compose()`.
+* `vignette("data")` -- exogenous drivers, observed series, `calibrate()`,
+  scenarios and sweeps.
+* `vignette("catalogue")` -- the model gallery: all twenty-two worked models,
+  each with its diagram and its run.

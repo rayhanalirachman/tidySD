@@ -37,7 +37,8 @@ sd_simulate(
 \item{spec}{A [sim_spec()] object.}
 
 \item{scenarios}{Optional [scenarios()] object: named lists of constant
-overrides, each run separately and tagged in a `scenario` column.}
+overrides (or [shock()]s, which change constants mid-run), each run
+separately and tagged in a `scenario` column.}
 
 \item{observed}{Optional data frame with a `time` column, stacked into the
 output tagged `source = "observed"` beside `"model"`.}

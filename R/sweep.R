@@ -36,6 +36,11 @@ sweep_values <- function(x, n, method, nm) {
 #' `method = "grid"` runs every combination ([expand.grid()]), so the number of
 #' runs is the product of the level counts, not `n`.
 #'
+#' Pass the model arguments positionally or by their full names: any other
+#' name, even a prefix such as `s` or `e`, is taken as a constant to sweep.
+#' Constants named exactly like an argument (`n`, `method`, `spec`, ...) cannot
+#' be swept here; build those runs with [scenarios()] and [simulate()].
+#'
 #' @inheritParams simulate
 #' @param ... Named constants to sweep, as described above.
 #' @param n Number of draws (`"random"`), or levels per range (`"grid"`).
@@ -57,8 +62,28 @@ sweep_values <- function(x, n, method, nm) {
 #' @export
 sd_sweep <- function(structure, equations, parameters, spec = sim_spec(), ...,
                      n = 100, method = c("random", "grid")) {
+  cl <- as.list(sys.call())[-1]
+  nm <- rlang::names2(cl)
+  if (all(nm %in% c("", names(formals(sd_sweep)), ...names())))
+    return(sweep_run(structure, equations, parameters, spec, list(...), n, method))
+  ## R partial-matched a constant onto a formal before `...` saw it (`s =` ->
+  ## `structure`), so re-match the call by exact names instead.
+  ## ponytail: re-evaluates the call's own expressions, so a wrapper passing its
+  ## `...` through can't hit this path; spell constants out at the call if so.
+  args <- lapply(cl, eval, parent.frame())
+  ctrl <- nm %in% names(formals(sd_sweep))
+  a <- args[ctrl]
+  pos <- args[!nzchar(nm)]
+  slots <- setdiff(c("structure", "equations", "parameters", "spec"), names(a))
+  if (length(pos) > length(slots)) sd_abort("Too many unnamed arguments to `sd_sweep()`.")
+  a[slots[seq_along(pos)]] <- pos
+  a$swept <- args[nzchar(nm) & !ctrl]
+  do.call(sweep_run, a)
+}
+
+sweep_run <- function(structure, equations, parameters, spec = sim_spec(), swept,
+                      n = 100, method = c("random", "grid")) {
   method <- match.arg(method)
-  swept <- list(...)
   if (!length(swept) || !is_named_scalar_list(swept))
     sd_abort("`sd_sweep()` needs at least one named constant, e.g. `r = c(0.05, 0.2)`.")
   if (!is.numeric(n) || length(n) != 1L || n < 1)

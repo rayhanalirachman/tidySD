@@ -13,7 +13,8 @@
 #' @param parameters An [sd_parameters()] object.
 #' @param spec A [sim_spec()] object.
 #' @param scenarios Optional [scenarios()] object: named lists of constant
-#'   overrides, each run separately and tagged in a `scenario` column.
+#'   overrides (or [shock()]s, which change constants mid-run), each run
+#'   separately and tagged in a `scenario` column.
 #' @param observed Optional data frame with a `time` column, stacked into the
 #'   output tagged `source = "observed"` beside `"model"`.
 #' @param map Named character vector mapping model variables to `observed`
@@ -79,7 +80,10 @@ sd_simulate_impl <- function(struct, eqns, pars, spec, scen, observed, map) {
   parts <- list()
   bm <- NULL
   for (nm in names(scen)) {
-    bmi <- sd_bind(struct, eqns, pars, spec, overrides = scen[[nm]])
+    sc <- scen[[nm]]
+    bmi <- if (inherits(sc, "sd_shock"))
+      sd_bind(struct, apply_shock(eqns, pars, spec, sc, nm), pars, spec) else
+      sd_bind(struct, eqns, pars, spec, overrides = sc)
     run <- sd_run(bmi)
     parts[[nm]] <- build_output(bmi, run, scenario = nm)
     if (is.null(bm)) bm <- bmi
