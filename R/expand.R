@@ -17,6 +17,7 @@ new_expand_ctx <- function(const_env) {
   e$init_nodes <- list()  # internal aux name -> expression used only at t = start
   e$stateful <- list()    # id -> list(kind, in_node)
   e$counter <- 0L
+  e$static <- character(0)   # names whose value shaped the expansion
   e$const_env <- const_env
   e
 }
@@ -56,6 +57,7 @@ match_builtin_args <- function(e, formals_) {
 ## constants and time alone.
 eval_static <- function(expr, ctx, what) {
   if (is.null(expr)) return(NULL)
+  ctx$static <- c(ctx$static, expr_vars(expr))
   v <- tryCatch(eval(expr, ctx$const_env), error = function(e) NULL)
   if (is.null(v) || !is.numeric(v) || length(v) != 1L || is.na(v))
     sd_abort(sprintf("`%s` must resolve to a single number at initialisation.", what),

@@ -97,7 +97,7 @@ sd_phase <- function(structure, equations, parameters, x, y = NULL, at = NULL, v
   run <- tryCatch(sd_run(bm), error = function(err)
     sd_abort("The simulation over `spec` failed, so there is no default state.",
              x = conditionMessage(err), i = "Pass `at =` and `range =`."))
-  S <- do.call(cbind, lapply(stocks, function(s) run$values[[s]][, 1]))
+  S <- do.call(cbind, lapply(stocks, function(s) run_values(run, s)[, 1]))
   colnames(S) <- stocks
   fin <- which(apply(is.finite(S), 1L, all))
   if (!length(fin)) sd_abort("The simulation over `spec` has no finite state.")
@@ -154,7 +154,14 @@ phase_engine <- function(bm, t) {
     list(v = stats::setNames(rep(NA_real_, length(nn)), nn),
          f = stats::setNames(rep(NA_real_, length(st)), st))
   })
-  list(at = safe, stocks = st, names = c(st, nodes), t = t,
+  ptr <- rust(td_engine, rust_model(bm))$ptr      # NULL: not covered (see engine.R)
+  fast <- function(s) {
+    r <- if (!is.null(ptr)) drop(rust(td_static, ptr, t, matrix(as.numeric(s), 1L)[, match(bm$stock_names, st), drop = FALSE]))
+    if (is.null(r) || anyNA(r)) return(safe(s))
+    names(r) <- c(nodes, bm$stock_names)
+    list(v = c(stats::setNames(as.numeric(s), st), r[nodes]), f = r[length(nodes) + match(st, bm$stock_names)])
+  }
+  list(at = fast, stocks = st, names = c(st, nodes), t = t,
        env = parent.env(env), constants = names(bm$constants))
 }
 

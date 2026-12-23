@@ -67,7 +67,7 @@ sd_diagram <- function(structure, equations = sd_equations(),
     for (d in unique(c(deps, heads))) {
       if (identical(d, e$name)) next
       if (type == "sfd" && !d %in% nodes$name[nodes$type %in%
-            c("stock", "aux", "lookup", "input", "constant")]) next
+            c("stock", "flow", "aux", "lookup", "input", "constant")]) next
       add(d, e$name, "information", edge_sign(e$rhs, d))
     }
   }
@@ -133,11 +133,12 @@ print.sd_diagram <- function(x, ...) {
 
 #' Plot a model diagram
 #'
-#' Stocks and flows run left to right in material chains, with the variables
-#' that set each rate above and constants below. A causal loop diagram is laid
-#' out on a circle ordered to keep each feedback loop on consecutive positions,
-#' with loops shaded and badged `R` (reinforcing), `B` (balancing) or `?`
-#' (polarity unknown).
+#' Stocks and flows run left to right in material chains. The main feedback loop
+#' is drawn as a clockwise ring, and chains and variables are placed so that
+#' links are short, seldom cross and keep clear of names (see `layout`). A
+#' causal loop diagram is laid out on a circle ordered to keep each feedback
+#' loop on consecutive positions, with loops shaded and badged `R`
+#' (reinforcing), `B` (balancing) or `?` (polarity unknown).
 #'
 #' Text uses the first installed of Inter, Avenir Next, Helvetica Neue,
 #' Helvetica, Arial and DejaVu Sans when 'systemfonts' is installed, and
@@ -152,8 +153,11 @@ print.sd_diagram <- function(x, ...) {
 #' @param theme `"black"` (the default: black ink on light cards, semibold
 #'   text, flow names above their valves, a thin white halo so it also reads on
 #'   dark pages), `"soft"` (a restrained slate palette with one blue accent),
-#'   `"oi"` (Okabe-Ito, colour-blind safe) or `"plain"` (a bare layered layout
-#'   for quick reading).
+#'   `"oi"` (Okabe-Ito, colour-blind safe), `"paper"` (monochrome print style
+#'   of a journal figure: hairline black on white, plain rectangles, hollow
+#'   pipes and arrowheads, tapped valves, regular-weight text, no shadows;
+#'   best with `shape = "circle", links = "arc"`) or `"plain"` (a bare
+#'   layered layout for quick reading).
 #' @param initials Optional named numeric (or list) of stock start values,
 #'   shown as a chip on each stock of a stock-and-flow diagram, e.g.
 #'   `parameters$initials`.
@@ -168,6 +172,37 @@ print.sd_diagram <- function(x, ...) {
 #'   `list(stock_fill = "#FFF4D6", link = "grey40")`. Names are palette roles
 #'   (`stock_fill`, `stock_line`, `stock_lw`, `info`, ...); `text` sets every
 #'   text colour and `link` the influence links. Unknown names are an error.
+#' @param shape `"box"` (the default) draws variables and constants of a
+#'   stock-and-flow diagram as labelled cards; `"circle"` draws them as small
+#'   circles with the name outside, on the side with the most free room, as
+#'   STELLA and Vensim do. Stock-and-flow diagrams only.
+#' @param links `"curve"` (the default) routes each influence link as the
+#'   cleanest of several smooth curves; `"arc"` draws it as a circular arc of
+#'   constant bend (a STELLA connector), the bend chosen to keep clear of
+#'   other nodes and links. Stock-and-flow diagrams only.
+#' @param layout `NULL` (the default) for the automatic layout of a
+#'   stock-and-flow diagram, modelled on hand-drawn ones (Rammelt 2019). The
+#'   feedback loop most of the others share is drawn as a clockwise ring, the
+#'   other loops as round as they can be beside it; a chain that only feeds
+#'   the loops runs into them from the left; constants sit round what they
+#'   set. In a diagram of 20 links or more, a link from far off that is part
+#'   of no loop starts from a dashed copy of its source, name in italics. The
+#'   layout is found by a search (same result each time; some seconds for 30
+#'   variables or more). `"loops"` is kept as another name for the default.
+#'   Or a data frame with columns `name`, `x`, `y` giving positions
+#'   (y up, any unit; rescaled so linked nodes sit about as far apart as in the
+#'   automatic layout), e.g. read from a STELLA file. Missing names are placed
+#'   next to their neighbours; a boundary flow's cloud goes on the side of the
+#'   valve away from its stock. Or the `view` of a STELLA/XMILE file,
+#'   `sd_import(path)$view`, to draw the diagram as its author laid it out:
+#'   positions, sizes and line breaks, label sides, each connector's take-off
+#'   angle (an arc, as STELLA draws it), pipes with their clouds and a dashed
+#'   second arrowhead on a biflow, aliases (dashed copies, names in italics),
+#'   loop markers and the file's fills, at the file's scale (text at its font
+#'   size; `shape` defaults to `"circle"`). Variables the file does not place
+#'   are put by their neighbours (at the copy nearest the rest of an aliased
+#'   one), off the file's connectors; links it has no connector for are routed
+#'   as arcs. Use [sd_view_rename()] to apply one model's view to another.
 #' @param ... Unused.
 #' @return A `ggplot` object (also of class `sd_diagram_plot`); see
 #'   [save_diagram()] to write it at its natural size. Printed on a smaller
@@ -179,23 +214,40 @@ print.sd_diagram <- function(x, ...) {
 #' d <- sd_diagram(ex$structure, ex$equations, ex$parameters, type = "cld")
 #' p <- autoplot(d)
 #' p2 <- autoplot(d, theme = "soft", colors = list(link = "grey40"))
+#' # a journal-style stock-and-flow diagram: circles, arcs, monochrome
+#' sfd <- sd_diagram(ex$structure, ex$equations, ex$parameters)
+#' p3 <- autoplot(sfd, theme = "paper", shape = "circle", links = "arc")
 #' @method autoplot sd_diagram
 #' @export
-autoplot.sd_diagram <- function(object, theme = c("black", "soft", "oi", "plain"),
+autoplot.sd_diagram <- function(object, theme = c("black", "soft", "oi", "paper", "plain"),
                                 initials = NULL, title = FALSE, legend = TRUE,
-                                background = NULL, colors = NULL, ...) {
-  theme <- match.arg(theme)
+                                background = NULL, colors = NULL,
+                                shape = c("box", "circle"), links = c("curve", "arc"),
+                                layout = NULL, ...) {
+  view <- inherits(layout, "sd_view")
+  # a view is the STELLA look: circles, unless asked otherwise
+  shape <- if (view && missing(shape)) "circle" else match.arg(shape)
+  theme <- match.arg(theme); links <- match.arg(links)
+  if (!is.null(layout) && !identical(layout, "loops") && !view &&
+      !(is.data.frame(layout) && all(c("name", "x", "y") %in% names(layout))))
+    sd_abort("`layout` must be NULL, \"loops\", an `sd_view` (`sd_import(path)$view`), or a data frame with columns `name`, `x` and `y`.")
+  if (view && !identical(object$type, "sfd"))
+    sd_abort("A view (`layout = sd_import(path)$view`) draws stock-and-flow diagrams only.")
+  if (view && !any(object$nodes$name %in% layout$nodes$name))
+    sd_abort("No variable of the diagram is in the view.",
+             i = "Rename the view's variables with `sd_view_rename()`.")
   n <- nrow(object$nodes)
   if (n > 30)
     rlang::warn(c(sprintf("Large diagram (%d variables): layout may take a while and text may be small.", n),
                   i = "`save_diagram()` sizes the image to the layout, so text stays legible there."),
                 class = "tidysd_warning", .frequency = "once",
                 .frequency_id = "tidysd_large_diagram")
-  o <- list(title = title, legend = legend, background = background)
+  o <- list(title = title, legend = legend, background = background, shape = shape,
+            links = links, layout = layout)
   if (theme == "plain") return(plot_plain(object, o))
-  pal <- apply_colors(PALETTES[[c(soft = "mono", oi = "oi", black = "black")[[theme]]]], colors)
+  pal <- apply_colors(PALETTES[[c(soft = "mono", oi = "oi", black = "black", paper = "paper")[[theme]]]], colors)
   draw <- function(ragg) {
-    k <- font_weights(c(pal, diagram_fonts(ragg)), ragg)
+    k <- font_weights(c(pal, diagram_fonts(ragg, pal$fonts %||% FONT_CHAIN)), ragg)
     p <- if (identical(object$type, "cld")) render_cld(object, k, o) else
       render_sfd(object, k, initials, o)
     attr(p, "ragg_fonts") <- ragg

@@ -1,0 +1,14 @@
+# R on Windows links with the gnu toolchain: rustup target add x86_64-pc-windows-gnu
+TARGET = x86_64-pc-windows-gnu
+CARGO_TARGET = rust/target
+LIBDIR = $(CARGO_TARGET)/$(TARGET)/release
+STATLIB = $(LIBDIR)/libtidysd.a
+PKG_LIBS = -L$(LIBDIR) -ltidysd -lws2_32 -ladvapi32 -luserenv -lbcrypt -lntdll
+
+all: $(SHLIB)
+
+$(SHLIB): $(STATLIB)
+
+.PHONY: all $(STATLIB)
+$(STATLIB):
+	cargo build --release --offline --jobs 2 --target $(TARGET) --manifest-path rust/Cargo.toml --target-dir $(CARGO_TARGET)

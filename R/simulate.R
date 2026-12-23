@@ -77,18 +77,22 @@ sd_simulate_impl <- function(struct, eqns, pars, spec, scen, observed, map) {
     }
   }
 
-  parts <- list()
-  bm <- NULL
-  for (nm in names(scen)) {
-    sc <- scen[[nm]]
-    bmi <- if (inherits(sc, "sd_shock"))
-      sd_bind(struct, apply_shock(eqns, pars, spec, sc, nm), pars, spec) else
-      sd_bind(struct, eqns, pars, spec, overrides = sc)
-    run <- sd_run(bmi)
-    parts[[nm]] <- build_output(bmi, run, scenario = nm)
-    if (is.null(bm)) bm <- bmi
+  shocked <- vapply(scen, inherits, NA, "sd_shock")
+  bind <- function(nm) if (shocked[[nm]])
+    sd_bind(struct, apply_shock(eqns, pars, spec, scen[[nm]], nm), pars, spec) else
+    sd_bind(struct, eqns, pars, spec, overrides = scen[[nm]])
+  bm <- bind(names(scen)[1L])
+  # runs that only differ in constants share one binding, unless a constant
+  # shaped the equations themselves (the order of a delay)
+  swept <- unique(unlist(lapply(scen[!shocked], names)))
+  if (!any(shocked) && !any(swept %in% bm$static) && all(vapply(unlist(scen, FALSE), is.numeric, NA))) {
+    sets <- lapply(scen, function(sc) override(pars$constants, sc)[swept])
+    tbl <- build_output(bm, sd_runs(bm, unname(sets)), names(scen))
+  } else {
+    tbl <- do.call(rbind, lapply(names(scen), function(nm) {
+      b <- if (nm == names(scen)[1L]) bm else bind(nm)
+      build_output(b, sd_run(b), nm) }))
   }
-  tbl <- tibble::as_tibble(do.call(rbind, parts))
   tbl$scenario <- factor(tbl$scenario, levels = names(scen))
   obs <- NULL
   if (!is.null(observed)) {

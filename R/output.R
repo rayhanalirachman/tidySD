@@ -12,39 +12,28 @@ dim_labels <- function(struct, dims) {
   g[dims]
 }
 
+## `run` is what sd_runs() gave: one run, or one per element of `scenario`.
 build_output <- function(bm, run, scenario = NULL) {
+  if (is.null(run$value))      # runs of different shapes
+    return(do.call(rbind, lapply(seq_along(run), function(i) build_output(bm, run[[i]], scenario[i]))))
   struct <- bm$struct
   all_dims <- names(struct$dims)
-  vars <- struct$vars
-  pieces <- list()
-
-  for (nm in bm$out_vars) {
-    v <- vars[[nm]]
-    m <- run$values[[nm]]
-    nt <- length(run$time)
-    ne <- ncol(m)
-    lab <- dim_labels(struct, v$dims)
-    if (is.null(lab) && ne > 1L) {
-      lab <- data.frame(.element = as.character(seq_len(ne)), stringsAsFactors = FALSE)
-    }
-    d <- list(
-      time = rep(run$time, times = ne),
-      variable = rep(nm, nt * ne),
-      value = as.numeric(m),
-      unit = rep(v$units %||% NA_character_, nt * ne),
-      type = rep(v$type, nt * ne)
-    )
-    for (dn in all_dims) {
-      d[[dn]] <- if (!is.null(lab) && dn %in% names(lab))
-        rep(lab[[dn]], each = nt) else rep(NA_character_, nt * ne)
-    }
-    pieces[[nm]] <- tibble::as_tibble(d)
+  vars <- struct$vars[bm$out_vars]
+  nt <- length(run$time); ne <- unname(run$lens); nr <- ncol(run$value)
+  each <- function(x) rep(rep(x, nt * ne), nr)     # one value per variable
+  out <- list(
+    time = rep(run$time, sum(ne) * nr),
+    variable = each(bm$out_vars),
+    value = as.vector(run$value),
+    unit = each(vapply(vars, function(v) v$units %||% NA_character_, "", USE.NAMES = FALSE)),
+    type = each(vapply(vars, function(v) v$type, "", USE.NAMES = FALSE)))
+  labs <- lapply(vars, function(v) dim_labels(struct, v$dims))
+  for (dn in all_dims) {
+    lab <- unlist(lapply(seq_along(vars), function(i) labs[[i]][[dn]] %||% rep(NA_character_, ne[i])))
+    out[[dn]] <- rep(rep(lab, each = nt), nr)
   }
-
-  out <- do.call(rbind, pieces)
-  out <- tibble::as_tibble(out)
-  if (!is.null(scenario)) out$scenario <- scenario
-  order_output_cols(out, all_dims)
+  if (!is.null(scenario)) out$scenario <- rep(scenario, each = nt * sum(ne))
+  order_output_cols(tibble::new_tibble(out, nrow = nt * sum(ne) * nr), all_dims)
 }
 
 order_output_cols <- function(out, all_dims) {

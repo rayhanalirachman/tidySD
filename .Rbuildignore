@@ -11,3 +11,5 @@
 ^cran-comments\.md$
 ^CODE_OF_CONDUCT\.md$
 ^MODELS\.md$
+^src/rust/target$
+^src/.*\.(o|so|dll)$

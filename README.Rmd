@@ -47,6 +47,10 @@ the "model" is just the three layer objects.
 remotes::install_github("rayhanalirachman/tidySD")
 ```
 
+The simulation engine and the diagram layout are written in Rust, compiled when
+the package is installed: you need [Rust](https://rustup.rs) 1.83 or later (on
+Windows also `rustup target add x86_64-pc-windows-gnu`).
+
 `tidysd::simulate()` deliberately masks `stats::simulate()` -- the grammar's
 one verb takes the three layers, not a fitted model. `sd_simulate()` is an
 identical, non-masking alias if you would rather not shadow it.

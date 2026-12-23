@@ -47,9 +47,68 @@ test_that("graphical functions, IF/THEN/ELSE and derived initials translate", {
   expect_equal(out$value[out$variable == "Level"], c(2, 4, 6, 8, 10))
 })
 
+test_that("a <non_negative/> flow (uniflow) is clamped at 0", {
+  f <- tempfile(fileext = ".xmile")
+  on.exit(unlink(f))
+  uni <- function(flag) {
+    writeLines(c(
+      '<xmile version="1.0" xmlns="http://docs.oasis-open.org/xmile/ns/XMILE/v1.0">',
+      '<sim_specs><start>0</start><stop>3</stop><dt>1</dt></sim_specs><model><variables>',
+      '<stock name="S"><eqn>10</eqn><inflow>f</inflow></stock>',
+      paste0('<flow name="f"><eqn>-1</eqn>', flag, '</flow>'),
+      '</variables></model></xmile>'), f)
+    m <- sd_import(f)
+    out <- simulate(m$structure, m$equations, m$parameters, spec = m$spec)
+    out$value[out$variable == "S"]
+  }
+  expect_equal(uni("<non_negative/>"), c(10, 10, 10, 10))
+  expect_equal(uni(""), c(10, 9, 8, 7))
+})
+
 test_that("sd_import() refuses what it cannot read", {
   expect_error(sd_import("nope.xmile"), "No such file")
   expect_error(sd_import(system.file("DESCRIPTION", package = "tidysd")), "does not know how")
+})
+
+toy_xmile <- function(vars, extra = "", stop = 3) {
+  f <- tempfile(fileext = ".xmile")
+  writeLines(c(
+    '<xmile version="1.0" xmlns="http://docs.oasis-open.org/xmile/ns/XMILE/v1.0">',
+    sprintf('<sim_specs><start>0</start><stop>%s</stop><dt>1</dt></sim_specs>', stop),
+    '<model><variables>', vars, '</variables>', extra, '</model></xmile>'), f)
+  f
+}
+
+test_that("a <module> in STELLA's diagram <style> is not a model module", {
+  s <- '<stock name="S"><eqn>1</eqn></stock>'
+  styled <- toy_xmile(s, '<views><style><module color="black"/></style></views>')
+  expect_s3_class(sd_import(styled)$structure, "sd_structure")
+  expect_error(sd_import(toy_xmile(c(s, '<module name="M"/>'))), "<module>")
+  expect_error(sd_import(toy_xmile('<stock name="S"><eqn>1</eqn><conveyor/></stock>')),
+               "<conveyor>")
+})
+
+test_that("SAFEDIV imports as ifelse() and gives 0 (or its third arg) on b == 0", {
+  m <- sd_import(toy_xmile(c(
+    '<aux name="b"><eqn>IF TIME &lt; 2 THEN 0 ELSE 4</eqn></aux>',
+    '<aux name="q"><eqn>SAFEDIV(8, b)</eqn></aux>',
+    '<aux name="q3"><eqn>SAFEDIV(8, b, -1)</eqn></aux>')))
+  expect_equal(deparse1(m$equations$eqns$q$rhs), "ifelse(b == 0, 0, 8/b)")
+  out <- simulate(m$structure, m$equations, m$parameters, spec = m$spec)
+  expect_equal(out$value[out$variable == "q"], c(0, 0, 2, 2))
+  expect_equal(out$value[out$variable == "q3"], c(-1, -1, 2, 2))
+})
+
+test_that("HISTORY(x, TIME - n) imports as delay_fixed(); other forms abort", {
+  m <- sd_import(toy_xmile(c(
+    '<stock name="S"><eqn>0</eqn><inflow>f</inflow></stock>',
+    '<flow name="f"><eqn>1</eqn></flow>',
+    '<aux name="lagged"><eqn>HISTORY(S, TIME - 1)</eqn></aux>')))
+  expect_equal(deparse1(m$equations$eqns$lagged$rhs), "delay_fixed(S, 1)")
+  out <- simulate(m$structure, m$equations, m$parameters, spec = m$spec)
+  expect_equal(out$value[out$variable == "lagged"], c(0, 0, 1, 2))
+  expect_error(sd_import(toy_xmile('<aux name="h"><eqn>HISTORY(TIME, 5)</eqn></aux>')),
+               "Only HISTORY\\(x, TIME - n\\)")
 })
 
 ## --- Vensim .mdl -----------------------------------------------------------

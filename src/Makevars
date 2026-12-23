@@ -1,0 +1,15 @@
+# Paths are relative: the package folder may have spaces in its name.
+CARGO_TARGET = rust/target
+LIBDIR = $(CARGO_TARGET)/release
+STATLIB = $(LIBDIR)/libtidysd.a
+PKG_LIBS = -L$(LIBDIR) -ltidysd
+
+all: $(SHLIB)
+
+$(SHLIB): $(STATLIB)
+
+# always asked: cargo itself knows whether anything changed
+.PHONY: all $(STATLIB)
+$(STATLIB):
+	export PATH="$(HOME)/.cargo/bin:$$PATH" && \
+	  cargo build --release --offline --jobs 2 --manifest-path rust/Cargo.toml --target-dir $(CARGO_TARGET)

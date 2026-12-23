@@ -51,25 +51,25 @@ calibrate <- function(structure, equations, parameters, spec = sim_spec(),
   names(lo) <- names(up) <- free
   start <- pmin(pmax(start, lo), up)
 
-  ## bind once to fail fast on a broken model
-  sd_bind(struct, equations, pars, spec)
+  ## bound once: only the free constants change between evaluations (again if
+  ## one of them shaped the equations, see `sd_bind()`)
+  bm <- sd_bind(struct, equations, pars, spec)
+  bad <- setdiff(names(target), bm$out_vars)
+  if (length(bad)) sd_abort(sprintf("'%s' is not a variable in the model.", bad[[1L]]))
+  obs <- lapply(target, function(col) as.numeric(observed[[col]]))
 
   cost <- function(p) {
-    names(p) <- free
-    pp <- update(pars, do.call(constant, as.list(p)))
-    res <- tryCatch(sd_simulate_impl(struct, equations, pp, spec, NULL, NULL, NULL),
-                    error = function(e) NULL)
-    if (is.null(res)) return(1e12)
+    p <- stats::setNames(as.list(p), free)
+    run <- tryCatch(sd_run_with(if (any(free %in% bm$static))
+      sd_bind(struct, equations, pars, spec, overrides = p) else bm, p), error = function(e) NULL)
+    if (is.null(run)) return(1e12)
     sse <- 0
     for (mv in names(target)) {
-      r <- res[res$variable == mv, c("time", "value")]
-      if (!nrow(r)) sd_abort(sprintf("'%s' is not a variable in the model.", mv))
-      f <- stats::approxfun(r$time, r$value, rule = 2)
-      pred <- f(otime)
-      obs <- as.numeric(observed[[target[[mv]]]])
-      ok <- is.finite(pred) & is.finite(obs)
+      v <- run_values(run, mv)
+      pred <- stats::approxfun(rep(run$time, ncol(v)), v, rule = 2)(otime)
+      ok <- is.finite(pred) & is.finite(obs[[mv]])
       if (!any(ok)) return(1e12)
-      sse <- sse + (w[[mv]] %||% 1) * sum((pred[ok] - obs[ok])^2)
+      sse <- sse + (w[[mv]] %||% 1) * sum((pred[ok] - obs[[mv]][ok])^2)
     }
     if (!is.finite(sse)) 1e12 else sse
   }

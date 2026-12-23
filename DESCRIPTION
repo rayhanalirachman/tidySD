@@ -12,6 +12,7 @@ Description: Specify stock-and-flow system dynamics models as three independent
     tidy long-format output with 'ggplot2' methods.
 License: MIT + file LICENSE
 Encoding: UTF-8
+SystemRequirements: Cargo (Rust's package manager), rustc >= 1.83
 Depends: R (>= 4.1)
 Imports:
     deSolve,

@@ -28,6 +28,9 @@ jobs:
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
+      # Rust's standard library refers to abort(), for running out of memory; panics do not reach it
+      # (r::guard() turns panics into R errors). A note, then, not a warning.
+      _R_CHECK_COMPILED_CODE_USE_OBJECTS_SYMBOL_TABLES_: false
 
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +42,10 @@ jobs:
           r-version: ${{ matrix.config.r }}
           http-user-agent: ${{ matrix.config.http-user-agent }}
           use-public-rspm: true
+
+      # runners come with Rust; R on Windows links with the GNU toolchain
+      - if: runner.os == 'Windows'
+        run: rustup target add x86_64-pc-windows-gnu
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:

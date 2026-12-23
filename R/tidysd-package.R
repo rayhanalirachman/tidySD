@@ -17,6 +17,7 @@
 #' @keywords internal
 "_PACKAGE"
 
+#' @useDynLib tidysd, .registration = TRUE
 #' @importFrom rlang .data
 #' @importFrom stats update predict
 NULL

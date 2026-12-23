@@ -2,7 +2,70 @@
 ## The integrator. Euler and classical RK4, written here rather than delegated
 ## so that the stateful built-ins (pipeline delays, `previous()`) see a
 ## well-defined outer time grid.
+##
+## Two implementations of the same steps: src/rust (engine.rs), which every
+## model goes through, and `sd_run_r()` below for what the Rust one does not
+## cover (an equation indexing by name, `round(x, 2)`, ...) or gives up on, so
+## that errors and warnings are always R's own. test-native.R holds them equal.
 ## ---------------------------------------------------------------------------
+
+## A call into src/rust. A string back is a Rust panic: a bug, not user error.
+rust <- function(routine, ...) {
+  r <- .Call(routine, ...)
+  if (identical(r, "interrupted")) rlang::interrupt()
+  if (is.character(r)) sd_abort(paste("Internal error in the compiled code:", r))
+  r
+}
+
+rust_model <- function(bm) {
+  ids <- names(bm$stateful)
+  inputs <- bm$input_funs
+  names(inputs) <- paste0(".inp_", names(inputs), recycle0 = TRUE)
+  list(constants = bm$constants, dt = bm$spec$dt, start = bm$spec$start,
+       stocks = bm$stock_names,
+       nonneg = vapply(bm$stocks[bm$stock_names], function(s) s$non_negative, NA),
+       init = lapply(bm$stocks, `[[`, "init_expr"), init_only = bm$init_only,
+       init_order = bm$init_order, nodes = bm$node_expr, eval_order = bm$eval_order,
+       deriv = bm$deriv[bm$stock_names], tables = lapply(c(bm$lookup_funs, inputs), attr, "table"),
+       queues = as.character(ids), feeds = vapply(bm$stateful, function(s) s$in_node, ""),
+       out = bm$out_vars)
+}
+
+n_steps <- function(spec) max(0L, as.integer(floor((spec$stop - spec$start) / spec$dt + 1e-9)))
+
+## One run per element of `sets` (constants to replace in `bm`), side by side on
+## all cores: `value` is a matrix with a column per run, the outputs of each
+## variable one after the other (`lens` elements each, a row per time).
+sd_runs <- function(bm, sets = list(list())) {
+  spec <- bm$spec
+  one <- function(i) {      # in R
+    b <- bm; b$constants[names(sets[[i]])] <- sets[[i]]; sd_run_r(b) }
+  if (!spec$method %in% c("euler", "rk4")) return(lapply(seq_along(sets), function(i) {
+    b <- bm; b$constants[names(sets[[i]])] <- sets[[i]]; sd_run_ode(b) %||% sd_run_r(b) }))
+  save_at <- save_steps(n_steps(spec), spec$dt, spec$saveat)
+  r <- rust(td_run, rust_model(bm), sets, list(start = spec$start, nsteps = n_steps(spec),
+                                               save = save_at, euler = identical(spec$method, "euler")))
+  if (is.null(r)) return(lapply(seq_along(sets), one))
+  if (any(r$nan & r$ok)) warning("NaNs produced", call. = FALSE)
+  lens <- stats::setNames(r$lens, bm$out_vars)
+  out <- list(time = spec$start + save_at * spec$dt, lens = lens,
+              value = matrix(r$value, ncol = length(sets)))
+  if (all(r$ok)) return(out)
+  lapply(seq_along(sets), function(i) if (r$ok[i])
+    list(time = out$time, lens = lens, value = out$value[, i, drop = FALSE]) else one(i))
+}
+
+## The run of a bound model: `time`, `lens` (elements per output) and `value`
+## as above. `run_values()` gives one variable's times x elements matrix.
+sd_run <- function(bm) sd_run_with(bm, list())
+sd_run_with <- function(bm, constants) {
+  r <- sd_runs(bm, list(constants))
+  if (is.null(r$value)) r[[1L]] else r
+}
+run_values <- function(run, nm) {
+  j <- match(nm, names(run$lens)); nt <- length(run$time)
+  matrix(run$value[nt * sum(run$lens[seq_len(j - 1L)]) + seq_len(nt * run$lens[[j]])], nt)
+}
 
 make_state_store <- function(stateful) {
   ST <- new.env(parent = emptyenv())
@@ -57,10 +120,10 @@ save_steps <- function(nsteps, dt, saveat) {
   sort(unique(c(k, nsteps)))
 }
 
-sd_run <- function(bm) {
+sd_run_r <- function(bm) {
   spec <- bm$spec
   dt <- spec$dt
-  nsteps <- max(0L, as.integer(floor((spec$stop - spec$start) / dt + 1e-9)))
+  nsteps <- n_steps(spec)
 
   ST <- make_state_store(bm$stateful)
   env <- make_run_env(bm, ST)
@@ -113,12 +176,6 @@ sd_run <- function(bm) {
   ## `eval(expr, env)` re-walks the AST on every step. Deliberately not
   ## `compiler::cmpfun()` -- compiling eagerly costs more than it saves on the
   ## many-short-runs shape (`calibrate()`), and the JIT gets there anyway.
-  ##
-  ## ponytail: what is left is the interpreter loop itself -- `env[[name]] <-`
-  ## per node per step, and the per-stock list arithmetic below. Ceiling is
-  ## roughly another 2x; unlocking it means holding state as one flat numeric
-  ## vector with per-variable index slices instead of a named list of vectors,
-  ## which rewrites bind.R's contract as well. Not worth it at this size.
   as_thunk <- function(ex) eval(call("function", NULL, ex), env)
   node_fun <- lapply(node_expr[eval_order], as_thunk)
   deriv_fun <- lapply(deriv[stock_names], as_thunk)
@@ -152,15 +209,16 @@ sd_run <- function(bm) {
     invisible(NULL)
   }
 
+  done <- function() list(time = tvec, lens = lens, value = matrix(unlist(res, use.names = FALSE), ncol = 1L))
+
   si <- 1L
   method <- spec$method
   is_euler <- identical(method, "euler")
   has_stateful <- length(stateful_ids) > 0L
 
   if (!method %in% c("euler", "rk4")) {
-    desolve_steps(bm, method, state, spec$start + save_at * dt,
-                  eval_all, get_derivs, nn_stocks, record)
-    return(list(time = tvec, values = res, lens = lens))
+    desolve_steps(bm, state, spec$start + save_at * dt, eval_all, get_derivs, nn_stocks, record)
+    return(done())
   }
 
   for (k in seq_len(nsteps + 1L) - 1L) {
@@ -201,7 +259,7 @@ sd_run <- function(bm) {
     }
   }
 
-  list(time = tvec, values = res, lens = lens)
+  done()
 }
 
 ## ---------------------------------------------------------------------------
@@ -222,40 +280,54 @@ sd_run <- function(bm) {
 ## User-facing method name -> deSolve's own.
 desolve_method <- function(method) if (identical(method, "rk45")) "ode45" else method
 
-desolve_steps <- function(bm, method, state0, times, eval_all, get_derivs,
-                          nn_stocks, record) {
+## The state at each of `times` (rows), from `y0`; `func(t, y)` is dy/dt.
+ode_states <- function(bm, y0, times, func) {
+  method <- bm$spec$method
   if (length(bm$stateful))
     sd_abort(sprintf(
       paste("Method '%s' cannot run a model that uses `delay_fixed()` or",
             "`previous()`: those built-ins are queues over the fixed `dt` grid.",
             "Use method = \"euler\" or \"rk4\"."), method))
+  if (length(times) < 2L) return(matrix(y0, nrow = 1L))
+  out <- deSolve::ode(y = y0, times = times, parms = NULL, method = desolve_method(method),
+                      func = function(t, y, parms) list(func(t, y)))
+  if (nrow(out) < length(times))
+    sd_abort(sprintf("`deSolve::ode()` stopped at t = %g with method '%s'.",
+                     out[nrow(out), 1L], method))
+  matrix(out[, -1L], nrow = length(times))
+}
 
+desolve_steps <- function(bm, state0, times, eval_all, get_derivs, nn_stocks, record) {
   lens <- vapply(state0, length, integer(1))
   idx <- split(seq_len(sum(lens)), factor(rep(seq_along(lens), lens),
                                           levels = seq_along(lens)))
   unpack <- function(y) stats::setNames(lapply(idx, function(i) unname(y[i])),
                                         names(state0))
-
-  if (length(times) > 1L) {
-    out <- deSolve::ode(
-      y = unlist(state0, use.names = FALSE), times = times, parms = NULL,
-      method = desolve_method(method),
-      func = function(t, y, parms) {
-        eval_all(t, unpack(y))
-        list(unlist(get_derivs(), use.names = FALSE))
-      })
-    if (nrow(out) < length(times))
-      sd_abort(sprintf("`deSolve::ode()` stopped at t = %g with method '%s'.",
-                       out[nrow(out), 1L], method))
-  } else {
-    out <- matrix(c(times, unlist(state0, use.names = FALSE)), nrow = 1L)
-  }
-
+  out <- ode_states(bm, unlist(state0, use.names = FALSE), times, function(t, y) {
+    eval_all(t, unpack(y))
+    unlist(get_derivs(), use.names = FALSE)
+  })
   for (i in seq_along(times)) {
-    st <- unpack(out[i, -1L])
+    st <- unpack(out[i, ])
     for (nm in nn_stocks) st[[nm]][st[[nm]] < 0] <- 0
     eval_all(times[i], st)
     record(i, times[i])
   }
   invisible(NULL)
+}
+
+## The same with the model in Rust; NULL if it has to be run in R.
+sd_run_ode <- function(bm) {
+  spec <- bm$spec
+  e <- rust(td_engine, rust_model(bm))
+  if (is.null(e)) return(NULL)
+  times <- spec$start + save_steps(n_steps(spec), spec$dt, spec$saveat) * spec$dt
+  needs_r <- function() stop(structure(class = c("tidysd_needs_r", "error", "condition"),
+                                       list(message = "", call = NULL)))
+  tryCatch({
+    y <- ode_states(bm, e$init, times, function(t, y) rust(td_deriv, e$ptr, t, y) %||% needs_r())
+    r <- rust(td_record, e$ptr, times, y) %||% needs_r()
+    if (r$nan) warning("NaNs produced", call. = FALSE)
+    list(time = times, lens = stats::setNames(e$out, bm$out_vars), value = matrix(r$value, ncol = 1L))
+  }, tidysd_needs_r = function(cnd) NULL)
 }

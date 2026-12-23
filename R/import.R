@@ -1,9 +1,10 @@
 ## ---------------------------------------------------------------------------
 ## Import: an XMILE file -> the three layers plus a sim_spec.
 ##
-## Only what a run needs is read: stocks, flows, auxes, graphical functions,
-## initial values and the sim specs. Everything cosmetic (views, XY positions,
-## colours, fonts, docs) is ignored on purpose.
+## What a run needs: stocks, flows, auxes, graphical functions, initial values
+## and the sim specs. The stock-and-flow view (positions, label sides,
+## connectors, pipes, aliases, fills) is kept apart as `$view`, for drawing
+## only; fonts, graphs and docs are ignored.
 ## ---------------------------------------------------------------------------
 
 #' Import a model from an XMILE or Vensim file
@@ -14,7 +15,9 @@
 #' three tidysd layers plus a [sim_spec()], ready for [simulate()].
 #'
 #' Stocks, flows, auxiliaries, graphical (lookup) functions, initial values,
-#' units and the simulation specs are read. Diagram information is not.
+#' units and the simulation specs are read. The hand-drawn diagram of a
+#' STELLA/XMILE file is kept as `$view`: pass it to [autoplot()] as
+#' `layout = m$view` to draw the diagram as its author laid it out.
 #' An auxiliary whose equation is a bare number becomes a [constant()]; every
 #' other auxiliary becomes an [aux()] with an equation.
 #'
@@ -23,7 +26,15 @@
 #'
 #' @param path Path to the file. The format is taken from the extension.
 #' @return A list with `structure`, `equations`, `parameters` and `spec`, to be
-#'   passed to [simulate()] or [sd_validate()].
+#'   passed to [simulate()] or [sd_validate()], and `view`: the file's
+#'   stock-and-flow diagram as an `sd_view` (`NULL` for a Vensim file or an
+#'   XMILE file without one). Its tables, all in the file's pixels with y up:
+#'   `nodes` (name, type, centre `x`, `y`, `w`, `h`, `label`, `label_side`,
+#'   `label_angle`, `fill`, `biflow`), `pipes` (the points of each flow's pipe,
+#'   from source to destination), `links` (`from`, `to`, take-off `angle` in
+#'   degrees anticlockwise from east, and the alias uids they start or end at),
+#'   `aliases` (ghost copies: `uid`, `of`, position, size, label side, fill)
+#'   and `loops` (loop markers: `text`, position, `clockwise`).
 #' @examples
 #' m <- sd_import(system.file("extdata", "sir.xmile", package = "tidysd"))
 #' sd_variables(m$structure)
@@ -71,7 +82,11 @@ import_xmile <- function(path) {
   doc <- xml2::read_xml(path)
   xml2::xml_ns_strip(doc)
 
-  for (bad in c("dimensions/dim", "module", "conveyor", "queue")) {
+  ## modules/conveyors/queues only count under <variables> (a <stock>'s
+  ## <conveyor>/<queue> lives there too); STELLA's diagram <style> also has a
+  ## <module> tag, which is drawing style only.
+  for (bad in c("dimensions/dim", "variables//module", "variables//conveyor",
+                "variables//queue")) {
     if (length(xml2::xml_find_all(doc, paste0(".//", bad))))
       sd_abort(sprintf("This XMILE model uses <%s>, which `sd_import()` does not read.",
                        sub(".*/", "", bad)),
@@ -142,8 +157,11 @@ import_xmile <- function(path) {
     }
 
     if (kinds[[i]] == "flow") {
-      # ponytail: a flow's <non_negative/> (uniflow) is dropped; tidysd flows are
-      # biflows. Revisit if an imported model relies on the clamp.
+      ## a <non_negative/> flow is a STELLA uniflow: clamp its rate at 0
+      if (!is.null(x_node(n, "./non_negative")) &&
+          !(is.call(rhs) && identical(rhs[[1]], as.symbol("pmax")) &&
+            length(rhs) == 3L && identical(rhs[[2]], 0)))
+        rhs <- call("pmax", 0, rhs)
       els[[length(els) + 1L]] <- flow(nm, from = from[[nm]] %||% .source,
                                       to = to[[nm]] %||% .sink,
                                       units = units, label = label)
@@ -167,8 +185,127 @@ import_xmile <- function(path) {
     structure = do.call(sd_structure, els),
     equations = do.call(sd_equations, eqs),
     parameters = do.call(sd_parameters, pars),
-    spec = xmile_spec(doc)
+    spec = xmile_spec(doc),
+    view = xmile_view(doc, nms[kinds == "flow" & !vapply(nodes, function(n)
+      !is.null(x_node(n, "./non_negative")), TRUE)])
   )
+}
+
+## The hand-drawn stock-and-flow diagram of an XMILE file (its first
+## stock_flow <view>), as an `sd_view` for autoplot(layout =): positions in the
+## file's pixels with y pointing up; label sides; connector take-off angles
+## (degrees anticlockwise from east); flow pipes; aliases (ghosts); loop
+## markers; fills. Sizes, positions given with a width and height (the top-left
+## corner) and the defaults of the view's <style> are resolved here. NULL when
+## the file has no such view. `biflow`: named logical, flows that may run
+## backwards (no <non_negative/>), drawn with a second, dashed arrowhead.
+xmile_view <- function(doc, biflow = character()) {
+  vs <- xml2::xml_find_all(doc, ".//views/view")
+  vs <- vs[is.na(xml2::xml_attr(vs, "type")) | xml2::xml_attr(vs, "type") == "stock_flow"]
+  if (!length(vs)) return(NULL)
+  v <- vs[[1]]
+  st <- x_node(v, "./style") %||% x_node(doc, ".//views/style")
+  def <- function(type, attr, d) {   # a <style> default, else STELLA's
+    a <- if (is.null(st)) NA else xml2::xml_attr(x_node(st, paste0("./", type)) %||% st, attr)
+    if (is.na(a)) d else a
+  }
+  num <- function(el, a, d = NA_real_) {
+    z <- suppressWarnings(as.numeric(xml2::xml_attr(el, a))); ifelse(is.na(z), d, z) }
+  chr <- function(el, a, d = NA_character_) { z <- xml2::xml_attr(el, a); ifelse(is.na(z), d, z) }
+  # an element with a width and height is placed by its top-left corner
+  centre <- function(el, w, h) {
+    tl <- !is.na(num(el, "width"))
+    cbind(num(el, "x") + ifelse(tl, w / 2, 0), -(num(el, "y") + ifelse(tl, h / 2, 0)))
+  }
+  shape <- function(type, a, d) {
+    s <- if (is.null(st)) NULL else x_node(st, paste0("./", type, "/shape"))
+    z <- if (is.null(s)) NA else suppressWarnings(as.numeric(xml2::xml_attr(s, a)))
+    if (is.na(z)) d else z
+  }
+  els <- xml2::xml_find_all(v, "./stock | ./flow | ./aux")
+  type <- xml2::xml_name(els)
+  raw <- xml2::xml_attr(els, "name")
+  dw <- c(stock = shape("stock", "width", 45), flow = 18, aux = 18)[type]
+  dh <- c(stock = shape("stock", "height", 35), flow = 18, aux = 18)[type]
+  w <- num(els, "width", dw); h <- num(els, "height", dh)
+  xy <- centre(els, w, h)
+  side_def <- vapply(type, function(t) def(t, "label_side", if (t == "stock") "top" else "bottom"), "")
+  bg_def <- vapply(type, function(t) def(t, "background", "white"), "")
+  nm <- xmile_import_name(raw)
+  nodes <- data.frame(
+    name = nm, type = type, x = xy[, 1], y = xy[, 2], w = w, h = h,
+    label = gsub("\\\\n", "\n", raw), label_side = chr(els, "label_side", unname(side_def)),
+    label_angle = num(els, "label_angle"), fill = chr(els, "background", unname(bg_def)),
+    biflow = type == "flow" & nm %in% biflow, stringsAsFactors = FALSE)
+  pipes <- do.call(rbind, lapply(which(type == "flow"), function(i) {
+    p <- xml2::xml_find_all(els[[i]], "./pts/pt")
+    if (length(p) < 2) return(NULL)
+    data.frame(name = nm[i], x = num(p, "x"), y = -num(p, "y"))
+  }))
+  al <- xml2::xml_find_all(v, "./alias")
+  of <- xmile_import_name(vapply(al, function(a) x_text(a, "./of") %||% "", ""))
+  ot <- nodes$type[match(of, nodes$name)]
+  aw <- num(al, "width", ifelse(ot %in% "stock", dw[["stock"]] %||% 45, 18))
+  ah <- num(al, "height", ifelse(ot %in% "stock", dh[["stock"]] %||% 35, 18))
+  axy <- centre(al, aw, ah)
+  aliases <- data.frame(uid = xml2::xml_attr(al, "uid"), of = of, x = axy[, 1], y = axy[, 2],
+                        w = aw, h = ah, label_side = chr(al, "label_side", "bottom"),
+                        label_angle = num(al, "label_angle"), fill = chr(al, "background", "white"),
+                        stringsAsFactors = FALSE)
+  cn <- xml2::xml_find_all(v, "./connector")
+  end <- function(tag) {
+    e <- xml2::xml_find_first(cn, paste0("./", tag))
+    a <- xml2::xml_attr(xml2::xml_find_first(e, "./alias"), "uid")
+    list(name = ifelse(is.na(a), xmile_import_name(trimws(xml2::xml_text(e))),
+                       aliases$of[match(a, aliases$uid)]), alias = a)
+  }
+  f <- end("from"); t <- end("to")
+  links <- data.frame(from = f$name, to = t$name, angle = num(cn, "angle"),
+                      from_alias = f$alias, to_alias = t$alias, stringsAsFactors = FALSE)
+  li <- xml2::xml_find_all(v, "./*[local-name()='loop_indicator']")
+  lw <- num(li, "width", 25); lh <- num(li, "height", 30); lxy <- centre(li, lw, lh)
+  loops <- data.frame(text = chr(li, "text", ""), x = lxy[, 1], y = lxy[, 2], w = lw, h = lh,
+                      clockwise = chr(li, "orientation", "clockwise") == "clockwise",
+                      stringsAsFactors = FALSE)
+  fs <- suppressWarnings(as.numeric(sub("pt$", "", def("aux", "font_size", "11pt"))))
+  structure(list(nodes = nodes, pipes = pipes, links = links[!is.na(links$from) & !is.na(links$to), ],
+                 aliases = aliases, loops = loops, font_size = if (is.na(fs)) 11 else fs),
+            class = "sd_view")
+}
+
+#' @export
+print.sd_view <- function(x, ...) {
+  cat(sprintf("<sd_view> %d nodes, %d connectors, %d pipes, %d aliases, %d loop markers\n",
+              nrow(x$nodes), nrow(x$links), length(unique(x$pipes$name)), nrow(x$aliases), nrow(x$loops)))
+  invisible(x)
+}
+
+#' Rename variables in a diagram view
+#'
+#' Lets the hand layout of one model (the `view` that [sd_import()] reads from
+#' a STELLA or XMILE file) be used for another whose variables are named
+#' differently. A renamed variable takes the new name as its label.
+#'
+#' @param view An `sd_view`, e.g. `sd_import(path)$view`.
+#' @param map Named character vector, `c(new = "old")`.
+#' @return The view, renamed.
+#' @examples
+#' m <- sd_import(system.file("extdata", "sir.xmile", package = "tidysd"))
+#' v <- sd_view_rename(m$view, c(S = "Susceptible"))
+#' v$nodes$name
+#' @export
+sd_view_rename <- function(view, map) {
+  if (!inherits(view, "sd_view")) sd_abort("`view` must be an `sd_view`, e.g. `sd_import(path)$view`.")
+  if (!is.character(map) || is.null(names(map)) || any(!nzchar(names(map))))
+    sd_abort("`map` must be a named character vector, `c(new = \"old\")`.")
+  re <- function(x) { i <- match(x, map); ifelse(is.na(i), x, names(map)[i]) }
+  hit <- view$nodes$name %in% map
+  view$nodes$label[hit] <- NA_character_
+  view$nodes$name <- re(view$nodes$name)
+  if (!is.null(view$pipes)) view$pipes$name <- re(view$pipes$name)
+  view$links$from <- re(view$links$from); view$links$to <- re(view$links$to)
+  view$aliases$of <- re(view$aliases$of)
+  view
 }
 
 xmile_spec <- function(doc) {
@@ -222,7 +359,8 @@ XMILE_IMPORT_FNS <- c(
   TIME = "t", DT = "dt", PI = "pi", STEP = "step", RAMP = "ramp",
   SMTH1 = "smoothN", SMOOTH = "smoothN", SMTH3 = ".gf3_smooth", SMOOTH3 = ".gf3_smooth",
   DELAY1 = "delayN", DELAY3 = ".gf3_delay", DELAY = "delay_fixed",
-  FORECAST = "forecast", PREVIOUS = "previous", SELF = "self"
+  FORECAST = "forecast", PREVIOUS = "previous", SELF = "self",
+  SAFEDIV = ".gf_safediv", HISTORY = ".gf_history"
 )
 
 rx_escape <- function(x) gsub("([\\^$.|?*+()\\[\\]{}\\\\])", "\\\\\\1", x, perl = TRUE)
@@ -262,18 +400,35 @@ xmile_import_expr <- function(eqn, nms, raw, where, fmt = "XMILE") {
   if (is.null(ex))
     sd_abort(sprintf("Could not translate the %s equation for '%s'.", fmt, where),
              x = eqn)
-  third_order(ex)
+  xmile_fn_rewrite(ex)
 }
 
-## SMTH3/DELAY3 are the order-3 cases of smoothN/delayN.
-third_order <- function(ex) {
+## SMTH3/DELAY3 are the order-3 cases of smoothN/delayN; SAFEDIV and
+## HISTORY(x, TIME - n) are written out with ifelse() and delay_fixed().
+xmile_fn_rewrite <- function(ex) {
   if (!is.call(ex)) return(ex)
-  for (i in seq_along(ex)[-1]) if (!missing_arg_at(ex, i)) ex[[i]] <- third_order(ex[[i]])
+  for (i in seq_along(ex)[-1]) if (!missing_arg_at(ex, i)) ex[[i]] <- xmile_fn_rewrite(ex[[i]])
   if (is.symbol(ex[[1]])) {
     h <- as.character(ex[[1]])
     if (h %in% c(".gf3_smooth", ".gf3_delay")) {
       ex[[1]] <- as.symbol(if (h == ".gf3_smooth") "smoothN" else "delayN")
       ex$order <- 3
+    }
+    if (h == ".gf_safediv") {
+      if (!length(ex) %in% 3:4) sd_abort("SAFEDIV() takes two or three arguments.")
+      ## `b` is evaluated twice: a stateful call inside it (e.g. delay_fixed)
+      ## becomes two identical queues, which is wasteful but gives the same values.
+      ex <- call("ifelse", call("==", ex[[3]], 0), if (length(ex) == 4L) ex[[4]] else 0,
+                 call("/", ex[[2]], ex[[3]]))
+    }
+    if (h == ".gf_history") {
+      lag <- if (length(ex) == 3L) ex[[3]]
+      if (!(is.call(lag) && identical(lag[[1]], as.symbol("-")) && length(lag) == 3L &&
+            identical(lag[[2]], as.symbol("t"))))
+        sd_abort("Only HISTORY(x, TIME - n) can be imported.",
+                 x = sprintf("Got: %s", sub(".gf_history", "HISTORY", deparse1_(ex), fixed = TRUE)),
+                 i = "It becomes `delay_fixed(x, n)`; rewrite other forms by hand.")
+      ex <- call("delay_fixed", ex[[2]], lag[[3]])
     }
   }
   ex

@@ -3,25 +3,32 @@
 ## There is no user-facing compile step; `simulate()` calls this.
 ## ---------------------------------------------------------------------------
 
+## Lookup and input functions carry their points as `table`, for the Rust engine.
+with_table <- function(f, x, y, linear, beyond)
+  structure(f, table = list(x = x, y = y, linear = linear, beyond = beyond))
+
 make_lookup_fun <- function(nm, x, y, interp, range) {
   method <- if (identical(interp, "linear")) "linear" else "constant"
   rule <- if (identical(range, "na")) 1 else 2
   base <- stats::approxfun(x, y, method = method, rule = rule, f = 0, ties = "ordered")
+  pts <- environment(base)
+  tab <- function(f) with_table(f, pts$x, pts$y, method == "linear",
+                                switch(range, na = 0, extend = 2, 1))
   if (!identical(range, "extend")) {
     force(base)
-    return(function(v) base(as.numeric(v)))
+    return(tab(function(v) base(as.numeric(v))))
   }
   n <- length(x)
   sl <- if (n >= 2L) c((y[2] - y[1]) / (x[2] - x[1]),
                        (y[n] - y[n - 1L]) / (x[n] - x[n - 1L])) else c(0, 0)
-  function(v) {
+  tab(function(v) {
     v <- as.numeric(v)
     out <- base(v)
     lo <- v < x[1]; hi <- v > x[n]
     if (any(lo)) out[lo] <- y[1] + sl[1] * (v[lo] - x[1])
     if (any(hi)) out[hi] <- y[n] + sl[2] * (v[hi] - x[n])
     out
-  }
+  })
 }
 
 make_input_fun <- function(nm, series, spec) {
@@ -54,7 +61,7 @@ make_input_fun <- function(nm, series, spec) {
   if (!length(tt)) sd_abort(sprintf("`input_series(\"%s\")` has no usable rows.", nm))
   if (length(tt) == 1L) {
     v0 <- vv[1]
-    return(function(time) rep(v0, length(time)))
+    return(with_table(function(time) rep(v0, length(time)), tt, v0, TRUE, 1))
   }
   make_lookup_fun(nm, tt, vv, series$interp,
                   switch(series$range, hold = "clamp", extend = "extend", na = "na"))
@@ -68,6 +75,15 @@ make_base_env <- function(constants, lookup_funs, input_funs, spec) {
   for (nm in names(input_funs)) assign(paste0(".inp_", nm), input_funs[[nm]], envir = env)
   env$dt <- spec$dt
   env
+}
+
+override <- function(constants, overrides) {
+  if (!length(overrides)) return(constants)
+  unknown <- setdiff(names(overrides), names(constants))
+  if (length(unknown))
+    sd_abort(sprintf("Scenario override(s) for unknown constant(s): %s.", comma(unknown)),
+             i = "Only constants declared in `sd_parameters()` can be overridden.")
+  utils::modifyList(constants, overrides)
 }
 
 sd_bind <- function(struct, eqns, pars, spec, overrides = list()) {
@@ -84,14 +100,7 @@ sd_bind <- function(struct, eqns, pars, spec, overrides = list()) {
   input_nms  <- struct_names(struct, "input")
 
   ## ---- constants (with scenario overrides) --------------------------------
-  constants <- pars$constants
-  if (length(overrides)) {
-    unknown <- setdiff(names(overrides), names(constants))
-    if (length(unknown))
-      sd_abort(sprintf("Scenario override(s) for unknown constant(s): %s.", comma(unknown)),
-               i = "Only constants declared in `sd_parameters()` can be overridden.")
-    constants <- utils::modifyList(constants, overrides)
-  }
+  constants <- override(pars$constants, overrides)
 
   ## ---- lookups and inputs -------------------------------------------------
   missing_lk <- setdiff(lookup_nms, names(pars$lookups))
@@ -263,7 +272,7 @@ sd_bind <- function(struct, eqns, pars, spec, overrides = list()) {
     stocks = stocks, stock_names = names(stocks), explicit_stocks = stock_nms,
     deriv = deriv, node_expr = node_expr, init_only = init_only,
     eval_order = eval_order, init_order = init_order,
-    stateful = ctx$stateful, out_vars = out_vars
+    stateful = ctx$stateful, out_vars = out_vars, static = ctx$static
   ), class = "sd_bound")
 }
 
