@@ -470,7 +470,84 @@ solow_pars <- sd_parameters(
 
 spec <- sim_spec(start = 0, stop = 100, dt = 0.25, method = "euler", time_unit = "year")
 out  <- simulate(solow_struct, solow_eqns, solow_pars, spec = spec)
+
+# mid-run policy change: reinvestment jumps to 0.3 from t = 50
+out <- simulate(solow_struct, solow_eqns, solow_pars, spec = spec,
+  scenarios = scenarios(base = list(), high = shock(reinvest_fraction = 0.3, at = 50)))
 ```
+
+[`shock()`](https://rayhanalirachman.github.io/tidySD/reference/shock.md)
+is sugar for `(x + step(new - x, at))` in place of the constant in every
+equation, so the equations themselves stay policy-free.
+
+**Steady state.**
+[`sd_steady_state()`](https://rayhanalirachman.github.io/tidySD/reference/sd_steady_state.md)
+simulates and sorts every stock, flow and aux into level steady, growth
+steady (constant growth rate) or not steady, then gives closed forms it
+can verify against the run (needs ‘Ryacas’). Ratios are not discovered:
+define them as aux. With labour as a second stock and the per-worker
+ratios as aux, the textbook formula comes out of the model itself:
+
+``` r
+
+m <- sd_structure(stock("K"), stock("L"), flow("pop.growth", to = "L"),
+  flow("investment", to = "K"), flow("depreciation", from = "K"),
+  aux("Y"), aux("k"), aux("y"), aux("c"))
+e <- sd_equations(Y ~ K^alpha * L^beta, investment ~ s * Y,
+  depreciation ~ delta * K, pop.growth ~ n * L,
+  k ~ K / L, y ~ Y / L, c ~ (1 - s) * y)
+p <- sd_parameters(constant(alpha = .5, beta = .5, s = .2, delta = .05, n = .02),
+  initial(K = 100, L = 100))
+ss <- sd_steady_state(m, e, p, spec = sim_spec(0, 500, .25))
+ss                           # k, y, c level steady; K, L, Y and the flows growth steady at n
+                             # k* = (s/(delta + n))^(1/(1 - alpha)), y* = k*^alpha, c* = (1 - s)*y*
+                             # g*(L) = n, K = k*·L, Y = y*·L
+print(ss, derivation = TRUE) # adds dk/dt = s*k^alpha - (delta + n)*k above k*
+predict(ss, s = 0.3)         # the closed forms at other constants: k* = (0.3/0.07)^2
+autoplot(ss, var = "k")      # s*k^alpha against (delta + n)*k, crossing at k*
+```
+
+Since alpha + beta = 1 at these constants, the tie `beta = 1 - alpha` is
+assumed and shown with the derivation; writing `L^(1 - alpha)` needs no
+assumption. An explicit `assume = c(beta = "1 - alpha")` must agree with
+the constants, or it is an error, and
+[`predict()`](https://rdrr.io/r/stats/predict.html) refuses constants
+that break a tie or leave no positive steady state. Printed formulas are
+tidied assuming every model quantity is positive (`sqrt(x^2)` shows as
+`x`), and a tidied form is used only if it evaluates to the same value
+at your constants.
+
+**Phase diagrams.**
+[`sd_phase()`](https://rayhanalirachman.github.io/tidySD/reference/sd_phase.md)
+evaluates the equations at fixed points of the state space (no Ryacas,
+any functional form) and returns equilibria with their stability plus
+the pieces of the picture; `autoplot(ss, ...)` above is sugar for it on
+the model the steady state came from.
+
+``` r
+
+ph <- sd_phase(m, e, p, x = "k", spec = sim_spec(0, 500, .25))
+ph                                   # k* = 8.163 stable, 0 unstable; slice: K varied, L held
+autoplot(ph)                         # the phase line dk/dt against k, arrows on the axis
+autoplot(ph, type = "curves")        # in = investment/L, out = depreciation/L + k*growth(L)
+sd_phase(m, e, p, x = "k", y = c("s*y", "(n + delta)*k"))   # your own curves against k
+sd_phase(m2, e2, p2, x = "k", y = "c")                      # two stocks: nullclines, field, saddle path
+as.data.frame(ph, what = "equilibria")  # also "curves", "field", "nullclines", "paths"
+```
+
+The axis grammar: `x` is a stock, an aux or an expression. A non-stock
+`x` is moved by changing one stock (`vary`, default the first in its
+definition) with the others held at `at` (default: the end of the run).
+For a ratio `N/D^e` of stocks the default curves are `inflows(N)/D^e`
+and `outflows(N)/D^e + e*x*growth(D)`. The picture is recomputed with
+the held stocks scaled by 1.13, and a warning says when it moves (no
+constant returns: a slice, not a self-contained diagram). Inside `y`,
+`d(X)` is dX/dt at that state (exact for stocks, a finite difference
+along the field otherwise) and `growth(X)` is `d(X)/X`. With two stocks,
+equilibria are typed from the Jacobian’s eigenvalues (node, spiral,
+saddle, centre) and each saddle gets its saddle path, integrated
+backwards from the equilibrium. Delay and smooth built-ins carry hidden
+state and are an error.
 
 ------------------------------------------------------------------------
 
@@ -1471,6 +1548,12 @@ out  <- simulate(roessler_struct, roessler_eqns, roessler_pars, spec = spec)
 
 autoplot(out, x = "x", y = "y")                # phase portrait, not a time series
 ```
+
+`vars`, `x` and `y` also take expressions over variable names, with
+`growth()` for d ln x / dt (per scenario and subscript):
+`autoplot(out, vars = c("x", "log(z)", "growth(z)"))` or
+`autoplot(out, x = "x", y = "x*y")`. `time = c(100, 200)` windows any
+plot (`NA` = open side), after `growth()` is computed.
 
 A flow declared `from = .source` whose value is negative simply runs
 backwards — a biflow. Nothing in the grammar forbids it;

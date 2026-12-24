@@ -24,6 +24,11 @@ the “model” is just the three layer objects.
 remotes::install_github("rayhanalirachman/tidySD")
 ```
 
+The simulation engine and the diagram layout are written in Rust,
+compiled when the package is installed: you need
+[Rust](https://rustup.rs) 1.83 or later (on Windows also
+`rustup target add x86_64-pc-windows-gnu`).
+
 [`tidysd::simulate()`](https://rayhanalirachman.github.io/tidySD/reference/simulate.md)
 deliberately masks
 [`stats::simulate()`](https://rdrr.io/r/stats/simulate.html) – the
@@ -83,6 +88,20 @@ out
 #> # i 5,597 more rows
 ```
 
+The diagram is read out of the model, not drawn by hand:
+
+``` r
+
+autoplot(sd_diagram(sir_struct, sir_eqns, sir_pars), background = "white")
+```
+
+![Stock-and-flow diagram of the SIR model: S flows to I through the
+infection rate IR and I flows to R through the recovery rate RR; beta
+and lambda set IR, the recovery time sets RR, and the constants are
+dashed boxes.](reference/figures/README-sir-diagram-1.png)
+
+plot of chunk sir-diagram
+
 Output is one long tibble, so plotting comes free:
 
 ``` r
@@ -90,7 +109,9 @@ Output is one long tibble, so plotting comes free:
 autoplot(out)
 ```
 
-![plot of chunk sir-plot](reference/figures/README-sir-plot-1.png)
+![Simulated SIR run over 100 days: S falls in an S-curve, I rises to a
+single peak and falls, R rises; the two flows each have one
+peak.](reference/figures/README-sir-plot-1.png)
 
 plot of chunk sir-plot
 
@@ -143,12 +164,28 @@ Delays and smoothing — `delayN()`, `smoothN()`, the pipeline delay
 
 ## Scenarios, data and calibration
 
+Many runs, one call, tagged in a `scenario` column:
+
 ``` r
 
-# many runs, one call
-simulate(struct, eqns, pars, spec = spec,
-         scenarios = scenarios(base = list(),
-                               aggressive = list(fraction_reinvested = 0.14)))
+runs <- simulate(sir_struct, sir_eqns, sir_pars, spec = spec,
+                 scenarios = scenarios(base = list(),
+                                       distancing = list(contact_rate = 3)))
+autoplot(runs, vars = "I", facet = "none")
+```
+
+![Infected people over 100 days in two scenarios: halving the contact
+rate gives a later and much lower epidemic peak than the base
+case.](reference/figures/README-scenarios-plot-1.png)
+
+plot of chunk scenarios-plot
+
+And the rest of the toolkit, in brief:
+
+``` r
+
+# Monte Carlo or grid sweeps over constants
+sd_sweep(struct, eqns, pars, spec = spec, contact_rate = c(3, 8), n = 40)
 
 # an exogenous driver read from a data frame
 sd_parameters(input_series("emissions", data = global_emissions, interp = "linear"))
@@ -197,7 +234,9 @@ series, the Roessler attractor, a pendulum, sales-agent motivation and
 the capability trap.
 
 Every one of them is verified in the test suite against an independently
-hand-coded integration of the original model.
+hand-coded integration of the original model. The [model
+gallery](https://rayhanalirachman.github.io/tidySD/articles/catalogue.html)
+shows each one’s stock-and-flow diagram next to its run.
 
 ## Prior art
 

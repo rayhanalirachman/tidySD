@@ -13,7 +13,9 @@
 <url><loc>https://rayhanalirachman.github.io/tidySD/index.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/news/index.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_diagram.html</loc></url>
+<url><loc>https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_phase.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_result.html</loc></url>
+<url><loc>https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_steady_state.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/aux-variable.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/boarding_school_flu.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/calibrate.html</loc></url>
@@ -43,11 +45,15 @@
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/sd_export.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/sd_import.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/sd_parameters.html</loc></url>
+<url><loc>https://rayhanalirachman.github.io/tidySD/reference/sd_phase.html</loc></url>
+<url><loc>https://rayhanalirachman.github.io/tidySD/reference/sd_steady_state.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/sd_stratify.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/sd_structure.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/sd_sweep.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/sd_validate.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/sd_variables.html</loc></url>
+<url><loc>https://rayhanalirachman.github.io/tidySD/reference/sd_view_rename.html</loc></url>
+<url><loc>https://rayhanalirachman.github.io/tidySD/reference/shock.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/sim_spec.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/simulate.html</loc></url>
 <url><loc>https://rayhanalirachman.github.io/tidySD/reference/stock.html</loc></url>

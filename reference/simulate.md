@@ -51,8 +51,9 @@ sd_simulate(
 
 - scenarios:
 
-  Optional \[scenarios()\] object: named lists of constant overrides,
-  each run separately and tagged in a \`scenario\` column.
+  Optional \[scenarios()\] object: named lists of constant overrides (or
+  \[shock()\]s, which change constants mid-run), each run separately and
+  tagged in a \`scenario\` column.
 
 - observed:
 

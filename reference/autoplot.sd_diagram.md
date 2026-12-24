@@ -1,10 +1,12 @@
 # Plot a model diagram
 
-Stocks and flows run left to right in material chains, with the
-variables that set each rate above and constants below. A causal loop
-diagram is laid out on a circle ordered to keep each feedback loop on
-consecutive positions, with loops shaded and badged \`R\` (reinforcing),
-\`B\` (balancing) or \`?\` (polarity unknown).
+Stocks and flows run left to right in material chains. The main feedback
+loop is drawn as a clockwise ring, and chains and variables are placed
+so that links are short, seldom cross and keep clear of names (see
+\`layout\`). A causal loop diagram is laid out on a circle ordered to
+keep each feedback loop on consecutive positions, with loops shaded and
+badged \`R\` (reinforcing), \`B\` (balancing) or \`?\` (polarity
+unknown).
 
 ## Usage
 
@@ -12,12 +14,15 @@ consecutive positions, with loops shaded and badged \`R\` (reinforcing),
 # S3 method for class 'sd_diagram'
 autoplot(
   object,
-  theme = c("black", "soft", "oi", "plain"),
+  theme = c("black", "soft", "oi", "paper", "plain"),
   initials = NULL,
   title = FALSE,
   legend = TRUE,
   background = NULL,
   colors = NULL,
+  shape = c("box", "circle"),
+  links = c("curve", "arc"),
+  layout = NULL,
   ...
 )
 
@@ -36,8 +41,11 @@ plot(x, ...)
   \`"black"\` (the default: black ink on light cards, semibold text,
   flow names above their valves, a thin white halo so it also reads on
   dark pages), \`"soft"\` (a restrained slate palette with one blue
-  accent), \`"oi"\` (Okabe-Ito, colour-blind safe) or \`"plain"\` (a
-  bare layered layout for quick reading).
+  accent), \`"oi"\` (Okabe-Ito, colour-blind safe), \`"paper"\`
+  (monochrome print style of a journal figure: hairline black on white,
+  plain rectangles, hollow pipes and arrowheads, tapped valves,
+  regular-weight text, no shadows; best with \`shape = "circle", links =
+  "arc"\`) or \`"plain"\` (a bare layered layout for quick reading).
 
 - initials:
 
@@ -68,6 +76,48 @@ plot(x, ...)
   roles (\`stock_fill\`, \`stock_line\`, \`stock_lw\`, \`info\`, ...);
   \`text\` sets every text colour and \`link\` the influence links.
   Unknown names are an error.
+
+- shape:
+
+  \`"box"\` (the default) draws variables and constants of a
+  stock-and-flow diagram as labelled cards; \`"circle"\` draws them as
+  small circles with the name outside, on the side with the most free
+  room, as STELLA and Vensim do. Stock-and-flow diagrams only.
+
+- links:
+
+  \`"curve"\` (the default) routes each influence link as the cleanest
+  of several smooth curves; \`"arc"\` draws it as a circular arc of
+  constant bend (a STELLA connector), the bend chosen to keep clear of
+  other nodes and links. Stock-and-flow diagrams only.
+
+- layout:
+
+  \`NULL\` (the default) for the automatic layout of a stock-and-flow
+  diagram, modelled on hand-drawn ones (Rammelt 2019). The feedback loop
+  most of the others share is drawn as a clockwise ring, the other loops
+  as round as they can be beside it; a chain that only feeds the loops
+  runs into them from the left; constants sit round what they set. In a
+  diagram of 20 links or more, a link from far off that is part of no
+  loop starts from a dashed copy of its source, name in italics. The
+  layout is found by a search (same result each time; some seconds for
+  30 variables or more). \`"loops"\` is kept as another name for the
+  default. Or a data frame with columns \`name\`, \`x\`, \`y\` giving
+  positions (y up, any unit; rescaled so linked nodes sit about as far
+  apart as in the automatic layout), e.g. read from a STELLA file.
+  Missing names are placed next to their neighbours; a boundary flow's
+  cloud goes on the side of the valve away from its stock. Or the
+  \`view\` of a STELLA/XMILE file, \`sd_import(path)\$view\`, to draw
+  the diagram as its author laid it out: positions, sizes and line
+  breaks, label sides, each connector's take-off angle (an arc, as
+  STELLA draws it), pipes with their clouds and a dashed second
+  arrowhead on a biflow, aliases (dashed copies, names in italics), loop
+  markers and the file's fills, at the file's scale (text at its font
+  size; \`shape\` defaults to \`"circle"\`). Variables the file does not
+  place are put by their neighbours (at the copy nearest the rest of an
+  aliased one), off the file's connectors; links it has no connector for
+  are routed as arcs. Use \[sd_view_rename()\] to apply one model's view
+  to another.
 
 - ...:
 
@@ -104,4 +154,7 @@ ex <- sd_example("sir")
 d <- sd_diagram(ex$structure, ex$equations, ex$parameters, type = "cld")
 p <- autoplot(d)
 p2 <- autoplot(d, theme = "soft", colors = list(link = "grey40"))
+# a journal-style stock-and-flow diagram: circles, arcs, monochrome
+sfd <- sd_diagram(ex$structure, ex$equations, ex$parameters)
+p3 <- autoplot(sfd, theme = "paper", shape = "circle", links = "arc")
 ```

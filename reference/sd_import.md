@@ -20,15 +20,25 @@ sd_import(path)
 ## Value
 
 A list with \`structure\`, \`equations\`, \`parameters\` and \`spec\`,
-to be passed to \[simulate()\] or \[sd_validate()\].
+to be passed to \[simulate()\] or \[sd_validate()\], and \`view\`: the
+file's stock-and-flow diagram as an \`sd_view\` (\`NULL\` for a Vensim
+file or an XMILE file without one). Its tables, all in the file's pixels
+with y up: \`nodes\` (name, type, centre \`x\`, \`y\`, \`w\`, \`h\`,
+\`label\`, \`label_side\`, \`label_angle\`, \`fill\`, \`biflow\`),
+\`pipes\` (the points of each flow's pipe, from source to destination),
+\`links\` (\`from\`, \`to\`, take-off \`angle\` in degrees anticlockwise
+from east, and the alias uids they start or end at), \`aliases\` (ghost
+copies: \`uid\`, \`of\`, position, size, label side, fill) and \`loops\`
+(loop markers: \`text\`, position, \`clockwise\`).
 
 ## Details
 
 Stocks, flows, auxiliaries, graphical (lookup) functions, initial
-values, units and the simulation specs are read. Diagram information is
-not. An auxiliary whose equation is a bare number becomes a
-\[constant()\]; every other auxiliary becomes an \[aux()\] with an
-equation.
+values, units and the simulation specs are read. The hand-drawn diagram
+of a STELLA/XMILE file is kept as \`\$view\`: pass it to \[autoplot()\]
+as \`layout = m\$view\` to draw the diagram as its author laid it out.
+An auxiliary whose equation is a bare number becomes a \[constant()\];
+every other auxiliary becomes an \[aux()\] with an equation.
 
 Arrayed (subscripted) models, submodules and conveyors/queues are
 rejected rather than silently mis-translated.

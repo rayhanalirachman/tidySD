@@ -68,6 +68,21 @@ out
 #> # ℹ 472 more rows
 ```
 
+The model draws itself, too:
+[`sd_diagram()`](https://rayhanalirachman.github.io/tidySD/reference/sd_diagram.md)
+reads the stock, the flow and the names on each right-hand side straight
+out of the layers.
+
+``` r
+
+autoplot(sd_diagram(teacup_struct, teacup_eqns, teacup_pars), background = "white")
+```
+
+![Stock-and-flow diagram of the teacup model: one stock,
+TeacupTemperature, drained by the flow heat_loss_to_room, which depends
+on the stock, the room temperature and the characteristic
+time.](tidysd_files/figure-html/teacup-sfd-1.png)
+
 Every run returns one long tibble: `time`, `variable`, `value`, `unit`,
 `type`, plus a column per subscript dimension and, when you ask for
 them, `scenario` and `source`. That is the whole output contract, so
@@ -78,7 +93,9 @@ them, `scenario` and `source`. That is the whole output contract, so
 autoplot(out)
 ```
 
-![](tidysd_files/figure-html/teacup-plot-1.png)
+![Teacup temperature falls from 180 toward 70 degrees F along an
+exponential decay over 30 minutes; the heat loss decays with
+it.](tidysd_files/figure-html/teacup-plot-1.png)
 
 ## What goes in which layer
 
@@ -136,7 +153,23 @@ out <- simulate(struct, eqns, pars,
 autoplot(out, vars = c("Stock", "net_flow"))
 ```
 
-![](tidysd_files/figure-html/order-1.png)
+![S-shaped growth: the stock rises along an S-curve to 10,000 and the
+net flow is bell-shaped.](tidysd_files/figure-html/order-1.png)
+
+The same dependency graph is what
+[`sd_diagram()`](https://rayhanalirachman.github.io/tidySD/reference/sd_diagram.md)
+draws: each arrow is one name on an equation’s right-hand side, whatever
+order the equations were written in.
+
+``` r
+
+autoplot(sd_diagram(struct, eqns, pars), background = "white")
+```
+
+![Stock-and-flow diagram of S-shaped growth: the Stock feeds
+availability, availability feeds effect, effect feeds growth_rate, and
+growth_rate and the Stock set net_flow into the
+Stock.](tidysd_files/figure-html/order-sfd-1.png)
 
 A genuinely simultaneous loop is reported as one, with the cycle that
 caused it, rather than silently resolved.
@@ -175,6 +208,83 @@ sir$parameters$constants$recovery_time
 faster$constants$recovery_time
 #> [1] 2
 ```
+
+When a variant only changes constants,
+[`scenarios()`](https://rayhanalirachman.github.io/tidySD/reference/scenarios.md)
+runs both in one call and tags each run, so the comparison is one plot:
+
+``` r
+
+out <- simulate(sir$structure, sir$equations, sir$parameters, spec = sir$spec,
+                scenarios = scenarios(base = list(),
+                                      faster_recovery = list(recovery_time = 2)))
+autoplot(out, vars = "I", facet = "none")
+```
+
+![Infected people over 100 days in two scenarios: the base case peaks at
+about 540 people near day 9; with faster recovery the peak is about 220
+people, a little later.](tidysd_files/figure-html/scenarios-1.png)
+
+## Diagrams come from the model
+
+The stock-and-flow and causal-loop diagrams are functions of the model,
+not drawings you maintain alongside it.
+[`sd_diagram()`](https://rayhanalirachman.github.io/tidySD/reference/sd_diagram.md)
+returns the nodes and edges;
+[`autoplot()`](https://ggplot2.tidyverse.org/reference/autoplot.html)
+lays them out.
+
+``` r
+
+d <- sd_diagram(sir$structure, sir$equations, sir$parameters, type = "sfd")
+d$edges
+#> # A tibble: 13 × 4
+#>    from             to     kind        sign 
+#>    <chr>            <chr>  <chr>       <chr>
+#>  1 S                IR     outflow     NA   
+#>  2 IR               I      inflow      NA   
+#>  3 I                RR     outflow     NA   
+#>  4 RR               R      inflow      NA   
+#>  5 contact_rate     beta   information +    
+#>  6 infectivity      beta   information +    
+#>  7 total_population beta   information -    
+#>  8 beta             lambda information +    
+#>  9 I                lambda information +    
+#> 10 S                IR     information +    
+#> 11 lambda           IR     information +    
+#> 12 I                RR     information +    
+#> 13 recovery_time    RR     information -
+```
+
+``` r
+
+autoplot(d, background = "white")
+```
+
+![Stock-and-flow diagram of SIR: S flows to I through IR and I flows to
+R through RR; beta and lambda set the infection rate, the recovery time
+sets the recovery rate, and constants are dashed
+boxes.](tidysd_files/figure-html/diagram-sfd-1.png)
+
+The causal-loop view of the same model finds and labels the feedback
+loops: `R` for reinforcing, `B` for balancing. Infection is reinforcing
+(more infected, more infection); depletion of susceptibles and recovery
+are balancing.
+
+``` r
+
+autoplot(sd_diagram(sir$structure, sir$equations, sir$parameters, type = "cld"),
+         background = "white")
+```
+
+![Causal loop diagram of SIR with signed links and three shaded loops: a
+reinforcing loop through I, lambda and IR, and balancing loops through S
+and IR and through I and
+RR.](tidysd_files/figure-html/diagram-cld-1.png)
+
+`theme = "soft"` and `theme = "oi"` (colour-blind safe) restyle it, and
+[`save_diagram()`](https://rayhanalirachman.github.io/tidySD/reference/save_diagram.md)
+writes a PNG at the diagram’s natural size.
 
 ## Checking a model without running it
 
@@ -215,9 +325,14 @@ tryCatch(tidysd:::check_flow_units(bad, "year"), warning = conditionMessage)
 - [`vignette("builtins")`](https://rayhanalirachman.github.io/tidySD/articles/builtins.md)
   – delays, smoothing, and shaping functions.
 - [`vignette("subscripts")`](https://rayhanalirachman.github.io/tidySD/articles/subscripts.md)
-  – arrayed models over named dimensions.
+  – arrayed models over named dimensions,
+  [`sd_stratify()`](https://rayhanalirachman.github.io/tidySD/reference/sd_stratify.md)
+  and
+  [`sd_compose()`](https://rayhanalirachman.github.io/tidySD/reference/sd_compose.md).
 - [`vignette("data")`](https://rayhanalirachman.github.io/tidySD/articles/data.md)
-  – exogenous drivers, observed series and
-  [`calibrate()`](https://rayhanalirachman.github.io/tidySD/reference/calibrate.md).
+  – exogenous drivers, observed series,
+  [`calibrate()`](https://rayhanalirachman.github.io/tidySD/reference/calibrate.md),
+  scenarios and sweeps.
 - [`vignette("catalogue")`](https://rayhanalirachman.github.io/tidySD/articles/catalogue.md)
-  – all twenty-two worked models.
+  – the model gallery: all twenty-two worked models, each with its
+  diagram and its run.

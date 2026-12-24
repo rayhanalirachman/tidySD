@@ -24,6 +24,11 @@ the “model” is just the three layer objects.
 remotes::install_github("rayhanalirachman/tidySD")
 ```
 
+The simulation engine and the diagram layout are written in Rust,
+compiled when the package is installed: you need
+[Rust](https://rustup.rs) 1.83 or later (on Windows also
+`rustup target add x86_64-pc-windows-gnu`).
+
 [`tidysd::simulate()`](https://rayhanalirachman.github.io/tidySD/reference/simulate.md)
 deliberately masks
 [`stats::simulate()`](https://rdrr.io/r/stats/simulate.html) – the
@@ -83,6 +88,20 @@ out
 #> # i 5,597 more rows
 ```
 
+The diagram is read out of the model, not drawn by hand:
+
+``` r
+
+autoplot(sd_diagram(sir_struct, sir_eqns, sir_pars), background = "white")
+```
+
+![Stock-and-flow diagram of the SIR model: S flows to I through the
+infection rate IR and I flows to R through the recovery rate RR; beta
+and lambda set IR, the recovery time sets RR, and the constants are
+dashed boxes.](reference/figures/README-sir-diagram-1.png)
+
+plot of chunk sir-diagram
+
 Output is one long tibble, so plotting comes free:
 
 ``` r
@@ -90,7 +109,9 @@ Output is one long tibble, so plotting comes free:
 autoplot(out)
 ```
 
-![plot of chunk sir-plot](reference/figures/README-sir-plot-1.png)
+![Simulated SIR run over 100 days: S falls in an S-curve, I rises to a
+single peak and falls, R rises; the two flows each have one
+peak.](reference/figures/README-sir-plot-1.png)
 
 plot of chunk sir-plot
 
@@ -143,12 +164,28 @@ Delays and smoothing — `delayN()`, `smoothN()`, the pipeline delay
 
 ## Scenarios, data and calibration
 
+Many runs, one call, tagged in a `scenario` column:
+
 ``` r
 
-# many runs, one call
-simulate(struct, eqns, pars, spec = spec,
-         scenarios = scenarios(base = list(),
-                               aggressive = list(fraction_reinvested = 0.14)))
+runs <- simulate(sir_struct, sir_eqns, sir_pars, spec = spec,
+                 scenarios = scenarios(base = list(),
+                                       distancing = list(contact_rate = 3)))
+autoplot(runs, vars = "I", facet = "none")
+```
+
+![Infected people over 100 days in two scenarios: halving the contact
+rate gives a later and much lower epidemic peak than the base
+case.](reference/figures/README-scenarios-plot-1.png)
+
+plot of chunk scenarios-plot
+
+And the rest of the toolkit, in brief:
+
+``` r
+
+# Monte Carlo or grid sweeps over constants
+sd_sweep(struct, eqns, pars, spec = spec, contact_rate = c(3, 8), n = 40)
 
 # an exogenous driver read from a data frame
 sd_parameters(input_series("emissions", data = global_emissions, interp = "linear"))
@@ -197,7 +234,9 @@ series, the Roessler attractor, a pendulum, sales-agent motivation and
 the capability trap.
 
 Every one of them is verified in the test suite against an independently
-hand-coded integration of the original model.
+hand-coded integration of the original model. The [model
+gallery](https://rayhanalirachman.github.io/tidySD/articles/catalogue.html)
+shows each one’s stock-and-flow diagram next to its run.
 
 ## Prior art
 
@@ -291,6 +330,8 @@ data.
   : Simulation settings
 - [`scenarios()`](https://rayhanalirachman.github.io/tidySD/reference/scenarios.md)
   : Named constant overrides for a multi-scenario run
+- [`shock()`](https://rayhanalirachman.github.io/tidySD/reference/shock.md)
+  : Change constants mid-run
 - [`sd_sweep()`](https://rayhanalirachman.github.io/tidySD/reference/sd_sweep.md)
   : Sweep constants: Monte Carlo draws or a full-factorial grid
 - [`sd_validate()`](https://rayhanalirachman.github.io/tidySD/reference/sd_validate.md)
@@ -315,6 +356,18 @@ data.
 - [`autoplot(`*`<sd_result>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_result.md)
   [`plot(`*`<sd_result>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_result.md)
   : Plot a simulation result
+- [`sd_steady_state()`](https://rayhanalirachman.github.io/tidySD/reference/sd_steady_state.md)
+  [`print(`*`<sd_steady_state>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/sd_steady_state.md)
+  [`predict(`*`<sd_steady_state>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/sd_steady_state.md)
+  : Steady state: which variables settle, and their closed forms
+- [`autoplot(`*`<sd_steady_state>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_steady_state.md)
+  : Plot a steady state
+- [`sd_phase()`](https://rayhanalirachman.github.io/tidySD/reference/sd_phase.md)
+  [`as.data.frame(`*`<sd_phase>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/sd_phase.md)
+  [`print(`*`<sd_phase>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/sd_phase.md)
+  : Phase diagrams and equilibria, computed numerically from the model
+- [`autoplot(`*`<sd_phase>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_phase.md)
+  : Plot a phase diagram
 - [`sd_diagram()`](https://rayhanalirachman.github.io/tidySD/reference/sd_diagram.md)
   : Diagrams as functions of the model
 - [`autoplot(`*`<sd_diagram>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_diagram.md)
@@ -322,6 +375,8 @@ data.
   : Plot a model diagram
 - [`save_diagram()`](https://rayhanalirachman.github.io/tidySD/reference/save_diagram.md)
   : Save a diagram at its natural size
+- [`sd_view_rename()`](https://rayhanalirachman.github.io/tidySD/reference/sd_view_rename.md)
+  : Rename variables in a diagram view
 - [`sd_export()`](https://rayhanalirachman.github.io/tidySD/reference/sd_export.md)
   : Write a bound model out as XMILE
 
@@ -351,11 +406,27 @@ data.
 
 - [Getting started with
   tidysd](https://rayhanalirachman.github.io/tidySD/articles/tidysd.md):
+
+### Building models
+
+Delays and smoothing; arrayed, stratified and composed models.
+
 - [Delays, smoothing and shaping
   functions](https://rayhanalirachman.github.io/tidySD/articles/builtins.md):
-- [Subscripted
+- [Subscripted, stratified and composed
   models](https://rayhanalirachman.github.io/tidySD/articles/subscripts.md):
-- [Real data: drivers, overlays and
-  calibration](https://rayhanalirachman.github.io/tidySD/articles/data.md):
-- [The
-  catalogue](https://rayhanalirachman.github.io/tidySD/articles/catalogue.md):
+
+### Running and fitting
+
+Data drivers, observed series, calibration, scenarios and sweeps.
+
+- [Real data, scenarios and
+  sweeps](https://rayhanalirachman.github.io/tidySD/articles/data.md):
+
+### Model gallery
+
+Every catalogue model with its stock-and-flow diagram and its simulated
+behaviour.
+
+- [Model
+  gallery](https://rayhanalirachman.github.io/tidySD/articles/catalogue.md):

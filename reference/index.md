@@ -69,6 +69,8 @@ data.
   : Simulation settings
 - [`scenarios()`](https://rayhanalirachman.github.io/tidySD/reference/scenarios.md)
   : Named constant overrides for a multi-scenario run
+- [`shock()`](https://rayhanalirachman.github.io/tidySD/reference/shock.md)
+  : Change constants mid-run
 - [`sd_sweep()`](https://rayhanalirachman.github.io/tidySD/reference/sd_sweep.md)
   : Sweep constants: Monte Carlo draws or a full-factorial grid
 - [`sd_validate()`](https://rayhanalirachman.github.io/tidySD/reference/sd_validate.md)
@@ -93,6 +95,18 @@ data.
 - [`autoplot(`*`<sd_result>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_result.md)
   [`plot(`*`<sd_result>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_result.md)
   : Plot a simulation result
+- [`sd_steady_state()`](https://rayhanalirachman.github.io/tidySD/reference/sd_steady_state.md)
+  [`print(`*`<sd_steady_state>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/sd_steady_state.md)
+  [`predict(`*`<sd_steady_state>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/sd_steady_state.md)
+  : Steady state: which variables settle, and their closed forms
+- [`autoplot(`*`<sd_steady_state>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_steady_state.md)
+  : Plot a steady state
+- [`sd_phase()`](https://rayhanalirachman.github.io/tidySD/reference/sd_phase.md)
+  [`as.data.frame(`*`<sd_phase>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/sd_phase.md)
+  [`print(`*`<sd_phase>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/sd_phase.md)
+  : Phase diagrams and equilibria, computed numerically from the model
+- [`autoplot(`*`<sd_phase>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_phase.md)
+  : Plot a phase diagram
 - [`sd_diagram()`](https://rayhanalirachman.github.io/tidySD/reference/sd_diagram.md)
   : Diagrams as functions of the model
 - [`autoplot(`*`<sd_diagram>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_diagram.md)
@@ -100,6 +114,8 @@ data.
   : Plot a model diagram
 - [`save_diagram()`](https://rayhanalirachman.github.io/tidySD/reference/save_diagram.md)
   : Save a diagram at its natural size
+- [`sd_view_rename()`](https://rayhanalirachman.github.io/tidySD/reference/sd_view_rename.md)
+  : Rename variables in a diagram view
 - [`sd_export()`](https://rayhanalirachman.github.io/tidySD/reference/sd_export.md)
   : Write a bound model out as XMILE
 

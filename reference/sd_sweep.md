@@ -67,6 +67,12 @@ given.
 \`method = "grid"\` runs every combination (\[expand.grid()\]), so the
 number of runs is the product of the level counts, not \`n\`.
 
+Pass the model arguments positionally or by their full names: any other
+name, even a prefix such as \`s\` or \`e\`, is taken as a constant to
+sweep. Constants named exactly like an argument (\`n\`, \`method\`,
+\`spec\`, ...) cannot be swept here; build those runs with
+\[scenarios()\] and \[simulate()\].
+
 ## Examples
 
 ``` r
