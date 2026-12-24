@@ -5,12 +5,18 @@
 - Much faster: the simulation engine, parameter sweeps, calibration runs
   and the layout and link routing of diagrams are now written in Rust
   (`src/rust`), with the same results as before. Over the shipped
-  examples and 30 published models, simulations and drawings take about
-  a tenth of the time (Forrester’s World2 is drawn in 1.3 s instead of
-  24 s) and grid sweeps a thirtieth, their runs going side by side on
-  all cores. Installing from source now needs Rust (see the README). An
-  equation the compiled engine does not cover, such as `round(x, 2)`,
-  runs in R as before.
+  examples and 30 published models, simulations take about a tenth of
+  the time, drawings a fifth (Forrester’s World2 is drawn in 2.5 s
+  instead of 24 s) and grid sweeps a thirtieth, their runs going side by
+  side on all cores. Installing from source now needs Rust (see the
+  README). An equation the compiled engine does not cover, such as
+  `round(x, 2)`, runs in R as before.
+
+- Clearer automatic diagrams: the search’s few best layouts are drawn
+  and the one with the fewest crossings and overlaps is kept, and in the
+  default style a flow’s name moves aside when it keeps arrows from the
+  valve. Over 80 published models links cross about 40% less often. A
+  constant used only in a starting value is linked to its stock.
 
 - [`sd_import()`](https://rayhanalirachman.github.io/tidySD/reference/sd_import.md)
   now also returns `$view`: the hand-drawn stock-and-flow diagram of a
