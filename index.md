@@ -123,6 +123,18 @@ touches the equations and nothing else:
 sir_dd <- update(sir_eqns, lambda ~ contact_rate * infectivity * I)
 ```
 
+To change a model by hand,
+[`sd_app()`](https://rayhanalirachman.github.io/tidySD/reference/sd_app.md)
+opens it in the browser: the diagram, each variable’s equation or value,
+and the run, redone by R after every change. Done gives the edited model
+back; the page also shows it as an R script.
+
+``` r
+
+sir <- sd_app(sd_example("sir"))
+new <- sd_app()                    # start from nothing
+```
+
 ## Design principles
 
 - **Readable** — a model reads as a specification, not a build script.

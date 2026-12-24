@@ -166,6 +166,10 @@ plot of chunk sir-plot
 <p>Because the layers are independent, swapping the transmission form touches the equations and nothing else:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sir_dd</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/update.html" class="external-link">update</a></span><span class="op">(</span><span class="va">sir_eqns</span>, <span class="va">lambda</span> <span class="op">~</span> <span class="va">contact_rate</span> <span class="op">*</span> <span class="va">infectivity</span> <span class="op">*</span> <span class="va">I</span><span class="op">)</span></span></code></pre></div>
+<p>To change a model by hand, <code><a href="reference/sd_app.html">sd_app()</a></code> opens it in the browser: the diagram, each variable’s equation or value, and the run, redone by R after every change. Done gives the edited model back; the page also shows it as an R script.</p>
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">sir</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/sd_app.html">sd_app</a></span><span class="op">(</span><span class="fu"><a href="reference/sd_example.html">sd_example</a></span><span class="op">(</span><span class="st">"sir"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">new</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/sd_app.html">sd_app</a></span><span class="op">(</span><span class="op">)</span>                    <span class="co"># start from nothing</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="design-principles">Design principles<a class="anchor" aria-label="anchor" href="#design-principles"></a>
@@ -260,7 +264,7 @@ plot of chunk sir-plot
 <h2 id="scenarios-data-and-calibration">Scenarios, data and calibration<a class="anchor" aria-label="anchor" href="#scenarios-data-and-calibration"></a>
 </h2>
 <p>Many runs, one call, tagged in a <code>scenario</code> column:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">runs</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/simulate.html">simulate</a></span><span class="op">(</span><span class="va">sir_struct</span>, <span class="va">sir_eqns</span>, <span class="va">sir_pars</span>, spec <span class="op">=</span> <span class="va">spec</span>,</span>
 <span>                 scenarios <span class="op">=</span> <span class="fu"><a href="reference/scenarios.html">scenarios</a></span><span class="op">(</span>base <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>                                       distancing <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>contact_rate <span class="op">=</span> <span class="fl">3</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
@@ -271,7 +275,7 @@ plot of chunk scenarios-plot
 </p>
 </div>
 <p>And the rest of the toolkit, in brief:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Monte Carlo or grid sweeps over constants</span></span>
 <span><span class="fu"><a href="reference/sd_sweep.html">sd_sweep</a></span><span class="op">(</span><span class="va">struct</span>, <span class="va">eqns</span>, <span class="va">pars</span>, spec <span class="op">=</span> <span class="va">spec</span>, contact_rate <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">3</span>, <span class="fl">8</span><span class="op">)</span>, n <span class="op">=</span> <span class="fl">40</span><span class="op">)</span></span>
 <span></span>
@@ -291,7 +295,7 @@ plot of chunk scenarios-plot
 <h2 id="the-catalogue">The catalogue<a class="anchor" aria-label="anchor" href="#the-catalogue"></a>
 </h2>
 <p>Twenty-two worked models ship with the package, each exercising a different corner of the grammar. Run any of them by number or name:</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="reference/sd_example.html">sd_example_ids</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="co">#&gt; # A tibble: 23 x 2</span></span>
 <span><span class="co">#&gt;    number name           </span></span>

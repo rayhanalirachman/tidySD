@@ -90,6 +90,11 @@ data.
 - [`sd_import()`](https://rayhanalirachman.github.io/tidySD/reference/sd_import.md)
   : Import a model from an XMILE or Vensim file
 
+## Editing a model in the browser
+
+- [`sd_app()`](https://rayhanalirachman.github.io/tidySD/reference/sd_app.md)
+  : Edit a model in the browser
+
 ## Looking at a model
 
 - [`autoplot(`*`<sd_result>`*`)`](https://rayhanalirachman.github.io/tidySD/reference/autoplot.sd_result.md)
