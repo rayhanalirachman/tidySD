@@ -1,5 +1,9 @@
 # tidysd (development version)
 
+* `sd_app()` opens a model in the browser to edit: draw stocks, flows, variables
+  and constants, write equations, move sliders and see the run change at once.
+  Done returns the edited model to R; the page also shows it as an R script.
+  The page is written in Rust too (`src/editor`) and comes ready built.
 * Much faster: the simulation engine, parameter sweeps, calibration runs and the
   layout and link routing of diagrams are now written in Rust (`src/rust`), with
   the same results as before. Over the shipped examples and 30 published models,

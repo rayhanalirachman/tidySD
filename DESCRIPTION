@@ -32,7 +32,9 @@ Suggests:
     readr,
     ragg,
     Ryacas,
-    systemfonts
+    systemfonts,
+    httpuv,
+    jsonlite
 Config/testthat/edition: 3
 VignetteBuilder: knitr
 URL: https://rayhanalirachman.github.io/tidySD/, https://github.com/rayhanalirachman/tidySD

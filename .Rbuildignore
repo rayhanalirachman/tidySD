@@ -13,3 +13,4 @@
 ^MODELS\.md$
 ^src/rust/target$
 ^src/.*\.(o|so|dll)$
+^src/editor/target$

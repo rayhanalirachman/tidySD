@@ -1,0 +1,19 @@
+[package]
+name = "tidysd-editor"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# The page of sd_app(), compiled for the browser. Installing the package does not
+# build it: inst/app/editor.wasm is shipped built. After a change here, run build.sh.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]
