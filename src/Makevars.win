@@ -11,4 +11,4 @@ $(SHLIB): $(STATLIB)
 
 .PHONY: all $(STATLIB)
 $(STATLIB):
-	cargo build --release --offline --jobs 2 --target $(TARGET) --manifest-path rust/Cargo.toml --target-dir $(CARGO_TARGET)
+	rustc --version && cargo build --release --offline --jobs 2 --target $(TARGET) --manifest-path rust/Cargo.toml --target-dir $(CARGO_TARGET)

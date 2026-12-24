@@ -12,4 +12,4 @@ $(SHLIB): $(STATLIB)
 .PHONY: all $(STATLIB)
 $(STATLIB):
 	export PATH="$(HOME)/.cargo/bin:$$PATH" && \
-	  cargo build --release --offline --jobs 2 --manifest-path rust/Cargo.toml --target-dir $(CARGO_TARGET)
+	  rustc --version && cargo build --release --offline --jobs 2 --manifest-path rust/Cargo.toml --target-dir $(CARGO_TARGET)

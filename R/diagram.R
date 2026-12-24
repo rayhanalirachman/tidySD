@@ -71,6 +71,12 @@ sd_diagram <- function(structure, equations = sd_equations(),
       add(d, e$name, "information", edge_sign(e$rhs, d))
     }
   }
+  # a constant used only in starting values: linked to those stocks, not left on its own
+  if (type == "sfd") {
+    alone <- setdiff(consts, unlist(lapply(edges, function(z) c(z$from, z$to))))
+    for (e in eq) if (e$is_init) for (d in intersect(expr_vars(e$rhs), alone))
+      add(d, e$name, "information", edge_sign(e$rhs, d))
+  }
   if (type == "cld") {
     for (v in vars) {
       if (v$type != "flow") next

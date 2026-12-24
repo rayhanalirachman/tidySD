@@ -643,7 +643,8 @@ fn tune(m: &Model, s: State, sweeps: usize, t0: f64, last: bool, mut rng: Rng) -
 }
 
 /// `m`: `with_loop()`'s model; `starts`: list(x, y, sgn) each; `runs`, `sweeps`:
-/// how many runs of how many rounds, then how many of the best go on.
+/// how many runs of how many rounds, then how many of the best go on; the best
+/// `runs[2]` of those come back, best first.
 #[no_mangle]
 pub extern "C" fn td_tune(m: SEXP, starts: SEXP, runs: SEXP, sweeps: SEXP, t0: SEXP) -> SEXP {
     r::guard(|| {
@@ -676,12 +677,13 @@ pub extern "C" fn td_tune(m: SEXP, starts: SEXP, runs: SEXP, sweeps: SEXP, t0: S
         let Some(mut a) = round(first, sweeps[0] as usize, t0) else { return Out::Str("interrupted".into()) };
         a.truncate(runs[1] as usize);
         let Some(mut a) = round(a, sweeps[1] as usize, t0 / 2.0) else { return Out::Str("interrupted".into()) };
-        let s = tune(m, a.swap_remove(0), 4, 0.0, true, rng);
-        Out::Named(vec![
+        a.truncate(runs[2] as usize);
+        let Some(a) = parallel(a, |s, _| tune(m, s, 4, 0.0, true, rng.clone())) else { return Out::Str("interrupted".into()) };
+        Out::List(a.into_iter().map(|s| Out::Named(vec![
             ("x", Out::Num(s.x.iter().map(|p| p[0]).collect())),
             ("y", Out::Num(s.x.iter().map(|p| p[1]).collect())),
             ("phi", Out::Num(s.phi)), ("sgn", Out::Num(s.sgn)),
             ("Bdx", Out::Num(s.bdx)), ("Bdy", Out::Num(s.bdy)), ("e", Out::Num(vec![s.e])),
-        ])
+        ])).collect())
     })
 }

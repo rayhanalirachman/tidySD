@@ -617,7 +617,7 @@ layout_sfd <- function(d, k, initials = NULL, o = list()) {
     nd <- U$nd; clouds <- U$clouds
   } else if (any(st)) {
     G <- ghost_sfd(nd, ed); nd <- G$nd; ed <- G$ed; inv <- logical(nrow(nd))
-    P <- place_tuned(nd, ed, cm, src, dst, round_)
+    P <- place_tuned(nd, ed, cm, src, dst, round_, state = o$state)
     for (f in names(round_)) { g <- nd[f, "row"]   # moved with its chain
       round_[[f]][, 1] <- round_[[f]][, 1] * P$dir_row[g]
       round_[[f]] <- round_[[f]] + rep(P$shift[g, ], each = 4) }
@@ -746,7 +746,7 @@ layout_sfd <- function(d, k, initials = NULL, o = list()) {
   }
   nd$w[nd$circ] <- nd$h[nd$circ] <- 2 * CIRC_R   # placed: now just the circle
   list(nodes = nd, info = info, pipes = pipe_list, clouds = cm,
-       boxes = sfd_boxes(nd, cm), chan = chan, bends = tuned$bends)
+       boxes = sfd_boxes(nd, cm), chan = chan, bends = tuned$bends, others = tuned$others)
 }
 
 ## Positions given by the user (`lay`: name, x, y; y up, any unit), rescaled so
@@ -1186,6 +1186,38 @@ repair_sfd <- function(L, soft, rounds = 4, len_per_cross = 4, arc = FALSE, ip0 
   m <- intersect(mov, rownames(bx))
   L$nodes[m, c("x", "y")] <- bx[m, c("x", "y")]; L$boxes <- bx
   list(L = L, ip = ip)
+}
+
+## Where a flow's name keeps links from its valve, so that they end on the name:
+## the name tries its other places round the valve, and the links it affects are
+## routed again. Kept when nodes hit, crossings, links ended on names, length and
+## detours (10 a crossing, as the router has it) add up to less.
+name_aside <- function(L, ip, soft) {
+  info <- L$info; bx <- L$boxes; fl <- L$nodes$name[L$nodes$type == "flow"]
+  free <- vapply(own_links(L), is.null, TRUE)      # a stock's loop to its own valve stays
+  on_name <- function(res) vapply(seq_along(res), function(i) { z <- res[[i]]$pts
+    !is.null(z) && info$to[i] %in% fl && sum((z[nrow(z), ] - unlist(bx[info$to[i], c("x", "y")]))^2) > 0.25 }, TRUE)
+  cost <- function(res, b) { q <- link_quality(lapply(res, `[[`, "pts"), b, info, soft)
+    1000 * sum(q$node) + 10 * q$link + 5 * sum(on_name(res)) + sum(q$len) +
+      5 * sum(pmax(0, q$len - 1.2 * q$dist), na.rm = TRUE) }
+  c0 <- NULL
+  for (f in unique(info$to[on_name(ip$res)])) {
+    i <- which(bx$lab & bx$name == f); if (!length(i)) next
+    c0 <- c0 %||% cost(ip$res, bx)
+    dx <- bx$x[i] - bx[f, "x"]; dy <- bx$y[i] - bx[f, "y"]; s <- bx$w[i] / 2 + 0.12
+    to <- if (abs(dx) > 0.01) cbind(c(-dx, dx, dx, -dx, -dx), c(0, 0.45, -0.45, 0.45, -0.45)) else   # beside, on a vertical pipe
+      cbind(c(0, s, -s, s, -s), c(-dy, dy, dy, -dy, -dy))
+    ob <- rbind(bx[-c(i, match(f, rownames(bx))), c("x", "y", "w", "h")], soft[, c("x", "y", "w", "h")]); best <- NULL
+    for (j in seq_len(nrow(to))) {
+      b <- bx; b$x[i] <- bx[f, "x"] + to[j, 1]; b$y[i] <- bx[f, "y"] + to[j, 2]
+      if (any(abs(ob$x - b$x[i]) < (ob$w + b$w[i]) / 2 & abs(ob$y - b$y[i]) < (ob$h + b$h[i]) / 2 - 0.12)) next
+      redo <- which(free & (info$to == f | info$from == f | vapply(ip$res, function(z) !is.null(z) && box_hits(z$pts, b[i, ], 0.08) > 0, TRUE)))
+      ip2 <- route_links(b, info, L$chan, soft = soft, keep = ip$res, redo = redo); c2 <- cost(ip2$res, b)
+      if (c2 < c0 - 1) { c0 <- c2; best <- list(b = b, ip = ip2) }
+    }
+    if (!is.null(best)) { bx <- best$b; ip <- best$ip; L$nodes[f, c("lx", "ly")] <- bx[i, c("x", "y")] }
+  }
+  L$boxes <- bx; list(L = L, ip = ip)
 }
 
 ## Name of each circle (`circ` rows of `nd`) on one of eight sides, the one
@@ -1710,17 +1742,32 @@ render_sfd <- function(d, k, initials = NULL, o = list()) {
   # on a view, text is the file's size (relative to its drawing), stock names too
   if (inherits(o$layout, "sd_view")) {
     k$txt_up <- (o$layout$font_size %||% 11) * VIEW_PT * VIEW_PX * UNIT_IN * 25.4 - FONT; k$stock_txt <- 0 }
-  L <- layout_sfd(d, k, initials, o); nd <- L$nodes
-  soft <- do.call(rbind, lapply(L$pipes, function(pp) { pa <- pp$path; n <- nrow(pa)
-    data.frame(x = (pa[-1, 1] + pa[-n, 1]) / 2, y = (pa[-1, 2] + pa[-n, 2]) / 2,
-               w = abs(diff(pa[, 1])) + 0.24, h = abs(diff(pa[, 2])) + 0.24) }))
+  arc <- identical(o$links, "arc")
+  lay <- function(state = NULL) {
+    L <- layout_sfd(d, k, initials, c(o, list(state = state)))
+    soft <- do.call(rbind, lapply(L$pipes, function(pp) { pa <- pp$path; n <- nrow(pa)
+      data.frame(x = (pa[-1, 1] + pa[-n, 1]) / 2, y = (pa[-1, 2] + pa[-n, 2]) / 2,
+                 w = abs(diff(pa[, 1])) + 0.24, h = abs(diff(pa[, 2])) + 0.24) }))
+    R <- if (inherits(o$layout, "sd_view")) NULL
+      else if (arc && !is.null(L$bends)) list(L = L, ip = tuned_route(L, L$bends, soft))   # arcs and names as placed
+      else repair_sfd(L, soft, arc = arc)
+    list(L = R$L %||% L, ip = R$ip, soft = soft)
+  }
+  # the search scores a sketch: its few best layouts are drawn, the one with the fewest flaws stays
+  flaws <- function(A) { L <- A$L; nd <- L$nodes; ps <- lapply(A$ip$res, `[[`, "pts"); if (!length(ps)) return(0)
+    q <- link_quality(ps, L$boxes, L$info, A$soft); cn <- if (arc) nd$circ else nd$type == "flow"
+    nm <- data.frame(x = nd$lx, y = nd$ly, w = nd$lw, h = nd$lh)[cn, ]
+    thru <- vapply(ps, function(z) !is.null(z) && box_hits(z, nm, -0.03) > 0, TRUE)
+    q$link + 2 * sum(q$node) + sum(thru) + 0.25 * sum(q$pipe) }
+  A <- lay(); best <- Inf
+  if (length(A$L$others)) best <- flaws(A)
+  for (z in A$L$others) { if (!best) break
+    B <- lay(z); f <- flaws(B); if (f < best) { A <- B; best <- f } }
+  if (!arc && !inherits(o$layout, "sd_view")) A[c("L", "ip")] <- name_aside(A$L, A$ip, A$soft)
+  L <- A$L; nd <- L$nodes; soft <- A$soft; ip <- A$ip
   view <- if (inherits(o$layout, "sd_view")) o$layout
-  arcs <- !is.null(L$bends) && identical(o$links, "arc")
-  if (arcs) {                   # arcs and names as placed
-    ip <- tuned_route(L, L$bends, soft)
-  } else if (is.null(view)) {
-    R <- repair_sfd(L, soft, arc = identical(o$links, "arc")); L <- R$L; ip <- R$ip
-  } else {      # the file's connectors, nothing moved; fills from the file (white by default)
+  arcs <- !is.null(L$bends) && arc
+  if (!is.null(view)) {      # the file's connectors, nothing moved; fills from the file (white by default)
     R <- view_route(L, view, soft); L$boxes <- R$boxes; L$info <- R$info
     # what the file does not place: moved off links that cross or run through things
     ex <- nd$name[!nd$name %in% view$nodes$name & !nd$type %in% c("stock", "flow")]

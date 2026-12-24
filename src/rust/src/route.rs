@@ -237,7 +237,7 @@ impl Try<'_> {
     fn path(&self, full: Vec<P>, pen: f64, best: &mut Best) {
         let Some((i, j)) = clip(&full, &self.a, &self.b) else { return };
         let pts = &full[i..j];
-        let l = length(pts) + pen + if self.lab { 1.5 } else { 0.0 };
+        let l = length(pts) + pen + if self.lab { 4.0 } else { 0.0 };
         let end = |z: &Rect| pts.iter().any(|p| z.inside(*p, -0.03)) as usize;
         let hits = (box_hits(pts, self.obs.iter().copied(), 0.08) + end(&self.a) + end(&self.b)) as f64
             + box_hits(pts, self.soft.iter(), 0.0) as f64 * 0.015;

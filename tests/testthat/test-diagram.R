@@ -540,3 +540,31 @@ test_that("in the circle style a copy of a flow is a circle, and names go inside
   s <- g[g$name == "expected_orders", ]
   expect_equal(c(s$lx, s$ly), c(s$x, s$y))
 })
+
+test_that("arrows reach the valve, not the flow's name", {
+  e <- sd_example("workforce"); d <- sd_diagram(e$structure, e$equations, e$parameters)
+  g <- attr(autoplot(d, legend = FALSE), "geom")
+  end <- g$paths[!duplicated(g$paths$id, fromLast = TRUE), ]
+  v <- g$nodes[match(g$info$to[end$id], g$nodes$name), ]; f <- v$type == "flow"
+  expect_gt(sum(f), 0)
+  expect_true(all(sqrt((end$x - v$x)^2 + (end$y - v$y)^2)[f] < 0.5))
+})
+
+test_that("the search hands back several layouts, and each can be drawn again as it is", {
+  e <- sd_example("workforce"); d <- sd_diagram(e$structure, e$equations, e$parameters)
+  k <- font_weights(c(PALETTES$paper, diagram_fonts(FALSE)), FALSE); o <- list(shape = "circle", links = "arc")
+  L <- layout_sfd(d, k, o = o); expect_gt(length(L$others), 0)
+  B <- layout_sfd(d, k, o = c(o, list(state = L$others[[1]])))
+  expect_length(B$others, 0)
+  expect_identical(B$nodes, layout_sfd(d, k, o = c(o, list(state = L$others[[1]])))$nodes)
+})
+
+test_that("a constant used only in starting values is linked to those stocks", {
+  a <- list(sd_structure(stock("S"), stock("I"), flow("f", from = "S", to = "I")),
+            sd_equations(f ~ b * S, init(S) ~ pop - I0 - b, init(I) ~ I0),
+            sd_parameters(constant(b = 0.1, pop = 100, I0 = 1)))
+  e <- do.call(sd_diagram, a)$edges; e <- e[e$to %in% c("S", "I") & e$kind == "information", ]
+  expect_setequal(paste(e$from, e$to), c("pop S", "I0 S", "I0 I"))   # b has its link already
+  e <- do.call(sd_diagram, c(a, type = "cld"))$edges
+  expect_false(any(c("pop", "I0") %in% e$from))
+})

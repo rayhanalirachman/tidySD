@@ -127,14 +127,18 @@ main_loop <- function(M) {
 
 ## The placement: node x/y, each chain's shift and mirror (rows by `row`, for
 ## its clouds), names' offsets from their nodes, each link's bend, and routing
-## channels just above and below each chain.
-place_tuned <- function(nd, ed, cm, src, dst, round_ = list(), runs = c(6, 3), sweeps = c(6, 8), T0 = 1) {
+## channels just above and below each chain. `others` are the search's next best
+## layouts; each can be given back as `state`.
+place_tuned <- function(nd, ed, cm, src, dst, round_ = list(), state = NULL, runs = c(16, 6, 6), sweeps = c(6, 8), T0 = 1) {
   M <- tune_model(nd, ed, cm, src, dst, round_); M <- with_loop(M, main_loop(M))
-  starts <- list(place_sfd(nd, ed, cm))
-  if (length(M$cyc) && length(unique(M$u[M$cyc[[1]]$n])) > 2)
-    starts <- c(list(place_sfd(nd, ed, cm, ring_nodes = nd$name[M$cyc[[1]]$n])), starts)
-  R <- rust(td_tune, M, lapply(starts, function(P) list(x = P$x, y = P$y, sgn = as.vector(tapply(P$dir, M$u, `[`, 1)))),
-            runs, sweeps, T0)
+  if (is.null(state)) {
+    starts <- list(place_sfd(nd, ed, cm))
+    if (length(M$cyc) && length(unique(M$u[M$cyc[[1]]$n])) > 2)
+      starts <- c(list(place_sfd(nd, ed, cm, ring_nodes = nd$name[M$cyc[[1]]$n])), starts)
+    state <- rust(td_tune, M, lapply(starts, function(P) list(x = P$x, y = P$y, sgn = as.vector(tapply(P$dir, M$u, `[`, 1)))),
+                  runs, sweeps, T0)
+  } else state <- list(state)
+  R <- state[[1]]
   X <- cbind(R$x, R$y); g <- which(M$mat & !duplicated(M$u))      # one node of each chain
   dir <- ifelse(M$mat, R$sgn[M$u], 1); shift <- matrix(0, max(nd$row, na.rm = TRUE), 2); dir_row <- rep(1, nrow(shift))
   dir_row[nd$row[g]] <- dir[g]; shift[nd$row[g], ] <- cbind(X[g, 1] - dir[g] * nd$x[g], X[g, 2] - nd$y[g])
@@ -142,7 +146,8 @@ place_tuned <- function(nd, ed, cm, src, dst, round_ = list(), runs = c(6, 3), s
   lab <- data.frame(name = nd$name[B$at[l]], dx = R$Bdx[l], dy = R$Bdy[l])
   list(x = X[, 1], y = X[, 2], shift = shift, dir_row = dir_row, dir = dir, labels = lab,
        bends = data.frame(from = nd$name[M$from], to = nd$name[M$to], phi = R$phi),
-       chan = c(tapply(by[ch] + B$hh[ch], M$u[B$at[ch]], max) + 0.25, tapply(by[ch] - B$hh[ch], M$u[B$at[ch]], min) - 0.25))
+       chan = c(tapply(by[ch] + B$hh[ch], M$u[B$at[ch]], max) + 0.25, tapply(by[ch] - B$hh[ch], M$u[B$at[ch]], min) - 0.25),
+       others = state[-1])
 }
 
 ## Copies ("ghosts") of what is used in two far-apart places, as hand-drawn
